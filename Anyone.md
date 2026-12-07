@@ -387,23 +387,82 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
 - `tiradas` (id, partida_id, accion, riesgo, resultado, at) — para depurar y para la biblia final
 - `retos` (id, partida_id, tipo, reto_json, solucion_calculada, creado_at, entregado_at, vence_at, respuesta_jugador, respondido_at, resultado [correcto|parcial|incorrecto|tarde], aplicado)
 
+## Decisiones tomadas
+
+- **Partidas en inglés** de momento. Los prompts y los textos que maneja la IA van en un paquete por idioma (`prompts/en/`), de forma que el español se añada después sin tocar el código.
+- **Interfaz en español e inglés** desde el principio, independiente del idioma de la partida.
+- **Primero página web en KobaNet** (subdominio propio, tras Authelia mientras solo juegue el usuario). La app Android llega después y reutiliza esa web (Capacitor + FCM, como K-Mail).
+- **Una sola instancia de Bonsai en la GPU**: el worker usa Llama-Swap (como Echo), nunca carga su propio llama-server. Cuenta como "ocupado" también cuando Radio Slop está generando.
+- **JSON con `response_format` + esquema** de llama-server: la salida siempre es válida, sin reparaciones.
+- **El aviso de 10 s** solo aparece en la primera generación tras un rato sin actividad; en mitad de una conversación, o sin nadie delante del PC, se genera sin aviso.
+- **Multiusuario preparado desde el principio** (`usuario_id` en todo), pero se abre a otros en la fase 7.
+
 ## Fases de desarrollo
 
-0. **Prueba de generación**: script que crea 20 biblias seguidas con las tablas de azar. Leerlas y ajustar prompts/tablas. Comprobar que Bonsai devuelve JSON válido y no salta el filtro.
-1. **Núcleo sin app**: worker en el PC + orquestador en el VPS + CLI para chatear. Director y Personaje, estado, hechos, dados.
-2. **Tiempo real**: scheduler, estados en el comunicador / ausente, mensajes con retraso, respaldo con PC apagado.
-3. **Aviso en el PC**: detección de GPU/pantalla completa, ventanita con cuenta atrás, cancelar/posponer.
-4. **Director completo**: revisiones, tramos, hilos, semillas, tensión, reloj narrativo, finales, continuar.
-5. **App Android + FCM + multiusuario**: login, lista de partidas, chat, brief, biblia al final.
-6. **Retos**: plazos en el scheduler, cálculo en Python, evaluación con rúbrica, consecuencias y respaldos.
-7. **Imágenes**: ComfyUI, swap de VRAM, pasada de visión, límites.
-8. **Pulido**: resúmenes, cola justa, ajustes de ritmo, horas de silencio.
+### Fase 0 — Prueba de generación
+1. Estructura del repo (`pc/`, `vps/`, `comun/`, `prompts/en/`), entorno con uv, tests.
+2. Entrada de Anyone en Llama-Swap (contexto, variante sin razonamiento para el Personaje); comprobar VRAM junto a Echo.
+3. Tablas de azar: lugar, causa, personaje (oficio, edad, rasgo, defecto), complicación, canal, papel del jugador.
+4. Biblia por pasos con esquemas JSON + autorrevisión del Director.
+5. Script de 20 biblias → página HTML para leerlas; medir tiempo, JSON válido y si salta el filtro.
+6. Prueba de voz: el Personaje escribe 30-40 mensajes con un jugador simulado. Medir coherencia, voz propia y si es demasiado complaciente. Ajustar prompts.
+
+### Fase 1 — Núcleo con chat web
+1. Orquestador en el VPS: FastAPI + SQLite, modelo de datos completo, servicio OpenRC `anyone`.
+2. Worker en el PC: HTTP solo en 10.0.0.2, llama a Llama-Swap, cola de una en una, arranque con Windows.
+3. Contexto separado: lo que ve el Director y lo que ve el Personaje.
+4. Estado del mundo, hechos establecidos, `cambios_estado` validados por el código, dados.
+5. Web: lista de partidas, nueva partida con brief, chat. Interfaz ES/EN. Servicio en el hub de KobaNet.
+6. Revisión simple del Director cada N mensajes.
+
+### Fase 2 — Tiempo real
+1. Scheduler de eventos (`wake_at`, prioridades, reintentos).
+2. En el comunicador / ausente, mensajes acumulados, `retraso_seg` y "escribiendo…" en vivo (SSE).
+3. Disponibilidad del PC: apagado (sin respuesta), GPU ocupada (nvidia-smi, pantalla completa, Radio Slop), respaldo o "sin señal".
+4. Horas de silencio nocturno y velocidad del tiempo por partida.
+5. Avisos al móvil sin app: Web Push (la web como PWA).
+
+### Fase 3 — Director completo
+1. Objetivo de tramo, hilos abiertos, semillas y secretos que se concretan tarde.
+2. Control de tensión y heridas con efectos; la muerte avisa antes.
+3. Reloj narrativo (mínimo/máximo) y finales validados por el código.
+4. Resumen acumulado que se regenera cada N mensajes.
+5. Fin de partida: ver la biblia del Director y continuar con una historia nueva.
+
+### Fase 4 — Aviso en el PC
+1. Detección: pantalla completa (`SHQueryUserNotificationState`), uso de GPU, usuario ausente.
+2. Ventanita sin foco con cuenta atrás de 10 s, Cancelar / Posponer.
+3. El VPS reprograma o usa el respaldo al cancelar.
+
+### Fase 5 — Retos
+1. Estructura del reto, plazos en el scheduler (`vence_at`).
+2. Cálculo en Python con tolerancia; rúbrica evaluada por el Director.
+3. Consecuencias con sus respaldos; límite de frecuencia; nada con plazo en horas de silencio.
+
+### Fase 6 — App Android
+1. Capacitor con la misma web, FCM (proyecto de Firebase de K-Mail).
+2. Login propio por emparejamiento (como K-Mail); la ruta de la API sin Authelia.
+3. Servicio nativo pequeño para confirmar la entrega del push al VPS (con la app cerrada, la notificación la muestra Android sin ejecutar código de la app).
+4. Los plazos de los retos cuentan desde la entrega confirmada.
+
+### Fase 7 — Multiusuario
+1. Invitaciones, límite de partidas activas por usuario.
+2. Cola justa (round robin) con prioridades.
+3. Límites de contenido para otros usuarios.
+
+### Fase 8 — Imágenes
+1. ComfyUI con FLUX.2 Klein: descargar el LLM, generar, volver a cargarlo.
+2. Pasada de visión: lo que se ve en la foto pasa a ser hechos establecidos.
+3. Imágenes de referencia para la coherencia visual; límite de frecuencia.
+
+### Fase 9 — Español y pulido
+1. Paquete `prompts/es/` y prueba de calidad en español (en Radio Slop el español salió peor: medir antes de activarlo).
+2. Ajustes de ritmo.
+3. Integración en `install.sh` de KobaNet + guía, copia diaria de la base de datos.
 
 ## Decisiones pendientes
 
 - Nombre definitivo (provisional: Anyone).
-- Stack de la app (reutilizar lo del cliente de correo).
-- JSON mal formado: reintento, reparación, o gramática/`response_format` si el servidor lo soporta.
 - Qué hacer si el jugador no contesta durante días (¿el personaje insiste, actúa solo, se rinde?).
 - ¿Velocidad del tiempo configurable por partida (tiempo real vs. acelerado)?
 - Contenido para otros usuarios: límites razonables dado que generan en tu GPU.
