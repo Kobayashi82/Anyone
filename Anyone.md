@@ -392,7 +392,8 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
 - **Partidas en inglés** de momento. Los prompts y los textos que maneja la IA van en un paquete por idioma (`prompts/en/`), de forma que el español se añada después sin tocar el código.
 - **Interfaz en español e inglés** desde el principio, independiente del idioma de la partida.
 - **Primero página web en KobaNet** (subdominio propio, tras Authelia mientras solo juegue el usuario). La app Android llega después y reutiliza esa web (Capacitor + FCM, como K-Mail).
-- **Una sola instancia de Bonsai en la GPU**: el worker usa Llama-Swap (como Echo), nunca carga su propio llama-server. Cuenta como "ocupado" también cuando Radio Slop está generando.
+- **Una sola instancia de Bonsai en la GPU**: Echo, Radio Slop y Anyone usan la misma entrada de Llama-Swap (`llama-bonsai2.5-27b-ptq1-shared`, un slot por programa, contexto unificado). Nadie carga su propio llama-server ni descarga el modelo.
+- **GPU ocupada** = juego o pantalla completa, o uso de GPU alto y sostenido por algo que no sea llama-server (ACE-Step, ComfyUI, un juego). Que Bonsai esté trabajando para otro programa no es "ocupado": Anyone espera en su slot. La VRAM no sirve para decidirlo (Bonsai se queda cargado sin hacer nada).
 - **JSON con `response_format` + esquema** de llama-server: la salida siempre es válida, sin reparaciones.
 - **El aviso de 10 s** solo aparece en la primera generación tras un rato sin actividad; en mitad de una conversación, o sin nadie delante del PC, se genera sin aviso.
 - **Multiusuario preparado desde el principio** (`usuario_id` en todo), pero se abre a otros en la fase 7.
@@ -401,7 +402,7 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
 
 ### Fase 0 — Prueba de generación
 1. Estructura del repo (`pc/`, `vps/`, `comun/`, `prompts/en/`), entorno con uv, tests.
-2. Entrada de Anyone en Llama-Swap (contexto, variante sin razonamiento para el Personaje); comprobar VRAM junto a Echo.
+2. Entrada compartida de Bonsai en Llama-Swap (3 slots, contexto unificado), medir VRAM con Libra cargado; luego Echo y Radio Slop se pasan a ella desde sus chats (ver `Cambios en Echo y Radio Slop.md`).
 3. Tablas de azar: lugar, causa, personaje (oficio, edad, rasgo, defecto), complicación, canal, papel del jugador.
 4. Biblia por pasos con esquemas JSON + autorrevisión del Director.
 5. Script de 20 biblias → página HTML para leerlas; medir tiempo, JSON válido y si salta el filtro.
