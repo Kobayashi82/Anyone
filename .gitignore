@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Datos locales y secretos
+data/
+*.db
+.env
+google-services.json
+*.jks
+keystore.properties
+
+# Builds
+build/
+dist/

@@ -1,0 +1,55 @@
+<div align="center">
+
+# 📻 Anyone
+
+**Alguien te escribe pidiendo ayuda. La historia no existe hasta que contestas.**
+
+Una IA local inventa cada partida desde cero: el personaje, el lugar, el peligro y los secretos.<br>
+Te escribe en tiempo real, se va cuando tiene cosas que hacer y vuelve cuando puede.
+
+En desarrollo
+
+**Español** · [English](README.en.md)
+
+</div>
+
+Anyone es un juego narrativo por mensajes. Un personaje atrapado en algún sitio (una isla, una base polar, un barco
+a la deriva…) consigue contactar contigo y tú le ayudas a salir adelante escribiéndole lo que quieras, no solo
+eligiendo opciones. No hay guion: la historia se escribe sobre la marcha con lo que pasa y lo que decidís entre los
+dos, y ninguna partida se parece a otra.
+
+## Cómo se juega
+
+- **Tiempo real.** Podéis tener una conversación fluida y, de pronto, el personaje dice "voy a por leña" y no vuelve
+  a escribir hasta una hora después. Sus mensajes llegan como notificación al móvil.
+- **Texto libre.** Le escribes lo que quieras, cuando quieras. Si no está en el comunicador, lo leerá al volver.
+- **Peligro real.** Heridas con efectos, recursos que se acaban y la muerte como posibilidad. Los dados los tira el
+  código, no la IA, así que no todo sale bien.
+- **Retos.** A veces te pedirá ayuda concreta: una cuenta, un conocimiento, una decisión urgente. Responder tarde o
+  mal tiene consecuencias.
+- **Un final a su debido tiempo.** Ni en dos días ni nunca. Al terminar puedes leer lo que estaba pasando de verdad
+  y seguir con una historia nueva que parte de ese final.
+
+## Cómo funciona
+
+- **Director y Personaje.** El mismo modelo con dos papeles: el Director es el autor de la novela (planifica,
+  siembra pistas, decide los giros y el final) y el Personaje es el único que te escribe, sabiendo solo lo que sabe
+  él.
+- **El código manda.** El estado del mundo, los hechos establecidos, los plazos y los dados viven en el código; la
+  IA propone y el código valida.
+- **Orquestador en el VPS.** Siempre encendido: guarda las partidas, programa cuándo vuelve cada personaje, reparte
+  la GPU entre jugadores y envía las notificaciones.
+- **Generación en el PC.** El modelo corre en local y se llama por WireGuard. Si el PC está apagado o la GPU
+  ocupada (por ejemplo, jugando), el juego sigue con mensajes de respaldo ya escritos.
+- **App Android** con lista de partidas, chat, notificaciones e imágenes ocasionales.
+
+## Tecnología
+
+- **Python** en el VPS (FastAPI, SQLite) y en el PC.
+- **Bonsai 2.5 27B** en local (llama.cpp, endpoint compatible con OpenAI).
+- **ComfyUI** con FLUX.2 Klein para las imágenes.
+- **Android** con notificaciones FCM.
+
+## Estado
+
+En desarrollo. El diseño completo está en [Anyone.md](Anyone.md).
