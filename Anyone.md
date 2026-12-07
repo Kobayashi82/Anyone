@@ -25,7 +25,7 @@ La única inspiración es el formato de mensajes en tiempo real de juegos como *
 ┌──────────────┐   FCM push    ┌──────────────────────────────┐   WireGuard   ┌──────────────────────┐
 │  App Android │ ◄──────────── │ VPS — "Orquestador"          │ ────────────► │ PC — "Worker IA"     │
 │ (varios      │ ── HTTPS ───► │ Python, SQLite, scheduler,   │ ◄──────────── │ Bonsai 2.5 + ComfyUI │
-│  usuarios)   │               │ usuarios, cola               │               │ + aviso en pantalla  │
+│  usuarios)   │               │ usuarios, cola               │               │ + turnos GPU Swap    │
 └──────────────┘               └──────────────────────────────┘               └──────────────────────┘
 ```
 
@@ -49,17 +49,14 @@ Dos scripts: uno en el VPS y otro en el PC. El VPS es el que llama al PC (el PC 
 - Cola interna de una en una (una sola GPU).
 - **Sin herramientas ni MCPs para la IA.** El modelo solo devuelve JSON; el código decide qué hacer con él.
 
-#### Antes de generar: comprobar si se puede usar el PC
+#### Antes de generar: pedir turno a GPU Swap
 
-1. **¿Estoy jugando o la GPU está ocupada?**
-   - `nvidia-smi`: uso de GPU, VRAM y procesos.
-   - Windows: `SHQueryUserNotificationState` indica si hay una app D3D a pantalla completa (`QUNS_RUNNING_D3D_FULL_SCREEN`), modo presentación, etc.
-   - Si está ocupado → no se muestra nada; se responde "ocupado" al VPS y este pospone o usa el respaldo.
-2. **Si está libre → aviso con cuenta atrás de 10 s.**
-   - Ventanita pequeña propia (Python: Qt/PySide o tkinter) en una esquina, **siempre encima pero sin robar el foco** (`WS_EX_NOACTIVATE`/`WS_EX_TOPMOST`), semitransparente.
-   - Texto tipo "Generando respuesta para [partida] en 10 s", barra de progreso y botones **Cancelar** / **Posponer**.
-   - Si no se cancela → genera. Si se cancela → avisa al VPS, que reprograma o usa el respaldo.
-   - Visible pero no intrusivo: sin sonido, sin foco, desaparece al terminar.
+La GPU del PC la reparte **GPU Swap** (proyecto aparte en `E:\ProjectAI\GPU Swap`), que también usan Echo y Radio Slop.
+
+1. El worker pide turno: prioridad **interactiva** si el personaje está en el comunicador y el jugador espera, **fondo** para despertares, revisiones del Director, resúmenes e imágenes. Pide el aviso en pantalla (`aviso: true`).
+2. GPU Swap decide: si hay un juego o la GPU está ocupada por otra cosa, no da turno → el worker responde "ocupado" al VPS, que pospone o usa el respaldo.
+3. Si hay alguien delante del PC, GPU Swap muestra la ventanita con cuenta atrás de 10 s ("Generando respuesta para [partida]"), con **Cancelar** / **Posponer**. Si se cancela → el worker avisa al VPS, que reprograma o usa el respaldo.
+4. Con el turno, genera y lo suelta al terminar.
 
 ### App Android
 
@@ -393,7 +390,7 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
 - **Interfaz en español e inglés** desde el principio, independiente del idioma de la partida.
 - **Primero página web en KobaNet** (subdominio propio, tras Authelia mientras solo juegue el usuario). La app Android llega después y reutiliza esa web (Capacitor + FCM, como K-Mail).
 - **Una sola instancia de Bonsai en la GPU**: Echo, Radio Slop y Anyone usan la misma entrada de Llama-Swap (`llama-bonsai2.5-27b-ptq1-shared`, un slot por programa, contexto unificado). Nadie carga su propio llama-server ni descarga el modelo.
-- **GPU ocupada** = juego o pantalla completa, o uso de GPU alto y sostenido por algo que no sea llama-server (ACE-Step, ComfyUI, un juego). Que Bonsai esté trabajando para otro programa no es "ocupado": Anyone espera en su slot. La VRAM no sirve para decidirlo (Bonsai se queda cargado sin hacer nada).
+- **La GPU la reparte GPU Swap** (proyecto aparte, `E:\ProjectAI\GPU Swap`): el worker pide turno (interactiva si el personaje está en el comunicador, fondo para el resto), y GPU Swap decide si el PC está en uso, carga/descarga modelos y muestra el aviso de 10 s. Anyone no detecta nada por su cuenta.
 - **JSON con `response_format` + esquema** de llama-server: la salida siempre es válida, sin reparaciones.
 - **El aviso de 10 s** solo aparece en la primera generación tras un rato sin actividad; en mitad de una conversación, o sin nadie delante del PC, se genera sin aviso.
 - **Multiusuario preparado desde el principio** (`usuario_id` en todo), pero se abre a otros en la fase 7.
@@ -402,7 +399,7 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
 
 ### Fase 0 — Prueba de generación
 1. Estructura del repo (`pc/`, `vps/`, `comun/`, `prompts/en/`), entorno con uv, tests.
-2. Entrada compartida de Bonsai en Llama-Swap (3 slots, contexto unificado), medir VRAM con Libra cargado; luego Echo y Radio Slop se pasan a ella desde sus chats (ver `Cambios en Echo y Radio Slop.md`).
+2. Bonsai por la entrada compartida de Llama-Swap (la crea GPU Swap en su fase 0). Mientras GPU Swap no exista, las pruebas solo cuando Radio Slop no esté generando.
 3. Tablas de azar: lugar, causa, personaje (oficio, edad, rasgo, defecto), complicación, canal, papel del jugador.
 4. Biblia por pasos con esquemas JSON + autorrevisión del Director.
 5. Script de 20 biblias → página HTML para leerlas; medir tiempo, JSON válido y si salta el filtro.
@@ -419,7 +416,7 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
 ### Fase 2 — Tiempo real
 1. Scheduler de eventos (`wake_at`, prioridades, reintentos).
 2. En el comunicador / ausente, mensajes acumulados, `retraso_seg` y "escribiendo…" en vivo (SSE).
-3. Disponibilidad del PC: apagado (sin respuesta), GPU ocupada (nvidia-smi, pantalla completa, Radio Slop), respaldo o "sin señal".
+3. Disponibilidad del PC: apagado (sin respuesta) o sin turno en GPU Swap (juego, GPU ocupada) → respaldo o "sin señal".
 4. Horas de silencio nocturno y velocidad del tiempo por partida.
 5. Avisos al móvil sin app: Web Push (la web como PWA).
 
@@ -431,9 +428,8 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
 5. Fin de partida: ver la biblia del Director y continuar con una historia nueva.
 
 ### Fase 4 — Aviso en el PC
-1. Detección: pantalla completa (`SHQueryUserNotificationState`), uso de GPU, usuario ausente.
-2. Ventanita sin foco con cuenta atrás de 10 s, Cancelar / Posponer.
-3. El VPS reprograma o usa el respaldo al cancelar.
+1. Pedir turno con aviso a GPU Swap (la ventanita la pone GPU Swap, en su fase 4).
+2. Cancelar / Posponer llegan al VPS, que reprograma o usa el respaldo.
 
 ### Fase 5 — Retos
 1. Estructura del reto, plazos en el scheduler (`vence_at`).
@@ -452,7 +448,7 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
 3. Límites de contenido para otros usuarios.
 
 ### Fase 8 — Imágenes
-1. ComfyUI con FLUX.2 Klein: descargar el LLM, generar, volver a cargarlo.
+1. ComfyUI con FLUX.2 Klein: turno de GPU Swap pidiendo `comfyui` (GPU Swap descarga Bonsai y lo deja libre después).
 2. Pasada de visión: lo que se ve en la foto pasa a ser hechos establecidos.
 3. Imágenes de referencia para la coherencia visual; límite de frecuencia.
 
