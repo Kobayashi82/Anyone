@@ -483,12 +483,26 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
    - Con `limite_caracteres`, la web lleva la cuenta y el servidor parte los mensajes largos por palabras, como un móvil con SMS.
    - Las biblias de antes del 8-dic, sin `mecanica`, cuentan como «mensajes».
 
-### Fase 3 — Director completo
-1. Objetivo de tramo, hilos abiertos, semillas y secretos que se concretan tarde.
-2. Control de tensión y heridas con efectos; la muerte avisa antes.
-3. Reloj narrativo (mínimo/máximo) y finales validados por el código.
-4. Resumen acumulado que se regenera cada N mensajes.
-5. Fin de partida: ver la biblia del Director y continuar con una historia nueva.
+### Fase 3 — Director completo ✅
+Las reglas que aplica el código están en `comun/reglas.py`; el Director (`comun/director.py`) propone y el código decide qué se acepta. Lo que el Director puede tocar va como `enum` en el esquema: solo cierra hilos, usa semillas, concreta secretos o cambia heridas que existen, y solo elige finales que el código permite en ese momento.
+1. ✅ Objetivo de tramo, hilos, semillas y secretos:
+   - Las semillas se marcan como usadas cuando dan fruto (`semillas_usadas`).
+   - Los secretos no se concretan el primer día. Cuando el personaje descubre uno ya concretado (`secretos_revelados`), pasa a los hechos: a partir de ahí lo sabe.
+   - El Director revisa cada 10 turnos (cada 4 pasado el máximo de días), una vez al día como poco y en los momentos clave: un fallo en una acción de riesgo medio o alto, una herida nueva, la salud que baja de 50 o entra en peligro (como poco, con 2 turnos entre revisiones).
+2. ✅ Tensión y heridas:
+   - Si dos revisiones seguidas tienen tensión ≤ 1, o pasan 2 días sin ningún evento, el Director está obligado a provocar uno (el campo `evento` deja de admitir null). Tras tres revisiones con tensión ≥ 4, se le pide un respiro.
+   - Cada herida tiene una tendencia (mejora, estable, empeora, curada) y un efecto concreto, que decide el Director. Las que empeoran quitan 12 de salud por día del mundo (nunca bajan de 1). El personaje ve el efecto y si va a peor.
+   - **La muerte avisa antes**: con la salud en 25 o menos, el personaje está en peligro y se le dice que lo note y lo muestre. Solo puede morir tras 2 turnos en peligro, si el brief lo permite y, antes del mínimo de días, solo tras una mala decisión (fallo en una acción de riesgo alto). Si no se cumple, la salud se queda en 1.
+3. ✅ Reloj narrativo y finales:
+   - Antes del mínimo de días no hay campo `final` en el esquema (salvo la muerte con las condiciones de arriba).
+   - Entre el mínimo y el máximo, el Director puede dar un final (tipo, motivo y escena) cuando sus condiciones se cumplen en la historia.
+   - Pasado el máximo se le pide que lleve la historia a un final; 2 días después, el final es obligatorio.
+   - Si el personaje muere, el Director solo puede elegir la muerte y describe la escena.
+   - El código valida el final. Si lo acepta, cancela lo que estaba programado y el personaje vive la escena y escribe sus últimos mensajes (evento `final`, que respeta las horas de silencio). Después la partida termina con «Fin de la historia» en el chat.
+4. ✅ Resumen acumulado: cada 40 mensajes, con la prioridad más baja, el Director rehace el resumen a partir del anterior y los mensajes nuevos, solo con lo que se dijo (lo ve el Personaje). Va en el contexto del Personaje y del Director, junto a los últimos mensajes literales.
+5. ✅ Fin de partida:
+   - Al terminar, la web muestra la historia completa: el final, la premisa, el personaje, los secretos (cómo se concretaron y si los descubrió), el resumen, las semillas (las que dieron fruto), los hilos sin cerrar, los dados, las reglas, los lugares, el comunicador y las notas del Director. Con una partida abandonada también.
+   - **Continuar la historia**: crea una partida nueva con el mismo brief. El Director la crea a partir del final de la anterior: mismo mundo, algo más tarde, el mismo personaje si sobrevivió o alguien relacionado si murió.
 
 ### Fase 4 — Aviso en el PC
 1. Pedir turno con aviso a GPU Swap (la ventanita la pone GPU Swap, en su fase 4).

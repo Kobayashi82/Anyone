@@ -18,6 +18,10 @@ $reglas
 
 Who you're talking to: $papel
 
+# What happened earlier (summary)
+
+$resumen
+
 # Conversation so far
 
 $conversacion

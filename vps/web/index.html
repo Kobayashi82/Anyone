@@ -100,6 +100,10 @@
     <div class="mensajes" id="mensajes"></div>
     <div class="escribiendo" id="escribiendo" hidden><span></span><span></span><span></span></div>
     <div class="aviso-chat" id="aviso-chat" hidden></div>
+    <div class="fin" id="fin" hidden>
+      <button class="boton" id="ver-historia" data-t="Ver la historia">Ver la historia</button>
+      <button class="boton primario" id="continuar" data-t="Continuar la historia">Continuar la historia</button>
+    </div>
     <form class="redactar" id="redactar">
       <div class="caja">
         <textarea id="texto" rows="1" maxlength="2000" data-tp="Escribe…"></textarea>
@@ -108,10 +112,16 @@
       <button type="submit" class="enviar" aria-label="Enviar">➤</button>
     </form>
   </section>
+
+  <!-- La historia completa (al terminar) -->
+  <section id="vista-historia" class="vista historia" hidden>
+    <div id="historia"></div>
+  </section>
 </main>
 
 <div class="hoja" id="hoja" hidden>
   <div class="hoja-panel">
+    <button class="boton" id="menu-historia" hidden data-t="Ver la historia">Ver la historia</button>
     <button class="boton peligro" id="abandonar" data-t="Abandonar la partida">Abandonar la partida</button>
     <button class="boton" id="cerrar-hoja" data-t="Cancelar">Cancelar</button>
   </div>

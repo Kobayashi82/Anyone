@@ -127,3 +127,23 @@ textarea:focus, input:focus { outline: none; border-color: var(--acento); }
   padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 @media (min-width: 600px) { .hoja { align-items: center; } .hoja-panel { border-radius: 18px; } }
 @media (max-width: 420px) { .pc-texto { display: none; } }
+
+/* fin de partida y la historia completa */
+.fin { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 4px 16px 18px; }
+.historia h1 { margin: 2px 0 14px; }
+.historia h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); margin: 0 0 8px; }
+.historia .bloque { background: var(--panel); border: 1px solid var(--linea); border-radius: var(--radio);
+  padding: 14px 16px; margin-top: 12px; }
+.historia .bloque p { margin: 0 0 8px; }
+.historia .bloque p:last-child { margin-bottom: 0; }
+.historia ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+.historia .chip { margin-left: 6px; }
+.historia .destacado { font-weight: 650; }
+.historia .enlace { color: var(--acento); }
+.final { border: 1px solid var(--linea); border-left: 4px solid var(--acento); border-radius: var(--radio);
+  padding: 14px 16px; background: var(--panel2); }
+.final.muerte { border-left-color: var(--mal); }
+.final.rescate, .final.salvarse_solo { border-left-color: var(--bien); }
+.final.abandonada { border-left-color: var(--suave); }
+.final-tipo { font-weight: 700; font-size: 18px; text-transform: capitalize; margin-bottom: 6px; }
+.final p { margin: 0 0 6px; }

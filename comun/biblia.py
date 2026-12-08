@@ -37,11 +37,12 @@ def texto_brief(brief: Brief, idioma: str) -> str:
     ])
 
 
-def _contexto(semilla: Semilla, brief: Brief, partes: dict, idioma: str) -> str:
+def _contexto(semilla: Semilla, brief: Brief, partes: dict, idioma: str, anterior: str | None = None) -> str:
     hasta_ahora = json.dumps(partes, ensure_ascii=False, indent=1) if partes else "{}"
     dias = prompts.t(prompts.textos(idioma)["brief"]["dias"], min=brief.duracion_min_dias, max=brief.duracion_max_dias)
-    return prompts.rellenar(idioma, "biblia_contexto", semilla=texto_semilla(semilla, idioma),
-                            brief=texto_brief(brief, idioma), hasta_ahora=hasta_ahora, dias=dias)
+    texto = prompts.rellenar(idioma, "biblia_contexto", semilla=texto_semilla(semilla, idioma),
+                             brief=texto_brief(brief, idioma), hasta_ahora=hasta_ahora, dias=dias)
+    return texto + "\n\n" + anterior if anterior else texto
 
 
 def _director(idioma: str, usuario: str) -> list[dict]:
@@ -49,12 +50,13 @@ def _director(idioma: str, usuario: str) -> list[dict]:
 
 
 def generar(llm: Callable, semilla: Semilla, brief: Brief, idioma: str = "en", *, revisar: bool = True,
-            primer_mensaje: bool = True, pensar_pasos: bool = False) -> dict:
+            primer_mensaje: bool = True, pensar_pasos: bool = False, anterior: str | None = None) -> dict:
+    """anterior: la historia que esta continúa (texto para el contexto del Director), o None."""
     partes: dict[str, dict] = {}
     for paso in esquemas.PASOS:
-        partes[paso] = _paso(llm, paso, semilla, brief, partes, idioma, pensar=pensar_pasos)
+        partes[paso] = _paso(llm, paso, semilla, brief, partes, idioma, pensar=pensar_pasos, anterior=anterior)
 
-    revision = _revisar(llm, semilla, brief, partes, idioma) if revisar else None
+    revision = _revisar(llm, semilla, brief, partes, idioma, anterior) if revisar else None
 
     biblia, estado, memoria = montar(semilla, brief, partes)
     biblia["notas_revision"] = revision["notas"] if revision else []
@@ -66,13 +68,13 @@ def generar(llm: Callable, semilla: Semilla, brief: Brief, idioma: str = "en", *
     return partida
 
 
-def _paso(llm, paso, semilla, brief, partes, idioma, *, pensar: bool = False) -> dict:
-    usuario = prompts.rellenar(idioma, f"biblia_{paso}", contexto=_contexto(semilla, brief, partes, idioma))
+def _paso(llm, paso, semilla, brief, partes, idioma, *, pensar: bool = False, anterior: str | None = None) -> dict:
+    usuario = prompts.rellenar(idioma, f"biblia_{paso}", contexto=_contexto(semilla, brief, partes, idioma, anterior))
     return _llamar(llm, idioma, _director(idioma, usuario), ESQUEMA_PASO[paso], pensar=pensar, nombre=paso).datos
 
 
-def _revisar(llm, semilla, brief, partes, idioma) -> dict:
-    usuario = prompts.rellenar(idioma, "biblia_revision", contexto=_contexto(semilla, brief, partes, idioma))
+def _revisar(llm, semilla, brief, partes, idioma, anterior: str | None = None) -> dict:
+    usuario = prompts.rellenar(idioma, "biblia_revision", contexto=_contexto(semilla, brief, partes, idioma, anterior))
     return _llamar(llm, idioma, _director(idioma, usuario), esquemas.REVISION, pensar=True, nombre="revision").datos
 
 

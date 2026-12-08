@@ -153,18 +153,45 @@ def respuesta_personaje(recursos: list[str], inventario: list[str], limite: int 
 
 # --- Director: revisión durante la partida --------------------------------------------------------------------------
 
-def revision_director(hilos: list[str], secretos: list[str]) -> dict:
-    """Los ids de hilos y secretos van como enum: solo puede cerrar o concretar los que existen."""
-    return obj({
-        "evento": o_nulo(obj({"texto": texto(5, 600), "visible_para_personaje": {"type": "boolean"},
-                              "cuando_minutos": entero(0, 1440)})),
+def _ids(ids: list[str], maximo: int) -> dict:
+    """Lista de ids existentes (enum); si no hay ninguno, lista vacía obligatoria."""
+    if not ids:
+        return lista(texto(1, 10), 0, 0)
+    return lista({"type": "string", "enum": list(ids)}, 0, min(maximo, len(ids)))
+
+
+def revision_director(hilos: list[str], secretos: list[str], *, revelables: list[str] = (),
+                      semillas: list[str] = (), heridas: list[str] = (), finales: list[str] = (),
+                      final_obligado: bool = False, evento_obligado: bool = False) -> dict:
+    """Los ids de hilos, secretos, semillas y heridas van como enum: solo puede tocar los que existen. Los finales,
+    solo los que permite el código ahora (reglas.finales_permitidos); sin ninguno, el campo no existe.
+    final_obligado / evento_obligado: el campo deja de admitir null."""
+    evento = obj({"texto": texto(5, 600), "visible_para_personaje": {"type": "boolean"},
+                  "cuando_minutos": entero(0, 1440)})
+    props = {
+        "evento": evento if evento_obligado else o_nulo(evento),
         "objetivo_tramo": texto(5, 600),
         "hilos_nuevos": lista(texto(5, 400), 0, 2),
-        "hilos_cerrados": lista({"type": "string", "enum": hilos} if hilos else texto(1, 10), 0, 3),
+        "hilos_cerrados": _ids(hilos, 3),
         "semillas_nuevas": lista(texto(5, 400), 0, 2),
-        "secretos_concretados": lista(obj({"id": {"type": "string", "enum": secretos} if secretos else texto(1, 10),
-                                           "concretado": texto(5, 600)}), 0, 1),
+        "semillas_usadas": _ids(semillas, 2),
+        "secretos_concretados": lista(obj({"id": {"type": "string", "enum": list(secretos)},
+                                           "concretado": texto(5, 600)}), 0, 1) if secretos else lista(texto(1, 10), 0, 0),
+        "secretos_revelados": _ids(revelables, 1),
+        "heridas": lista(obj({"tipo": {"type": "string", "enum": list(heridas)},
+                              "tendencia": {"type": "string", "enum": TENDENCIAS_HERIDA},
+                              "efecto": texto(3, 480)}), 0, len(heridas)) if heridas else lista(texto(1, 10), 0, 0),
         "hechos_nuevos": lista(texto(5, 400), 0, 3),
         "tension": entero(0, 5),
         "notas_internas": texto(0, 1200),
-    })
+    }
+    if finales:
+        final = obj({"tipo": {"type": "string", "enum": list(finales)}, "motivo": texto(10, 600),
+                     "escena": texto(20, 1200)})
+        props["final"] = final if final_obligado else o_nulo(final)
+    return obj(props)
+
+
+TENDENCIAS_HERIDA = ["mejora", "estable", "empeora", "curada"]
+
+RESUMEN = obj({"resumen": texto(50, 4000)})

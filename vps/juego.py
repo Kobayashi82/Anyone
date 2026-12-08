@@ -4,7 +4,10 @@
 - respuesta: el jugador ha escrito y el personaje está en el comunicador.
 - despertar: el personaje vuelve al comunicador y lee lo que le llegó (también tras un corte de señal).
 - suceso: algo que el Director decidió que pase en el mundo.
-- director: revisión cada N turnos del personaje.
+- director: revisión cada N turnos del personaje y en los momentos clave (un fallo grave, una herida, la salud que
+  cae, un día nuevo). Puede decidir el final, si el reloj narrativo lo permite (comun/reglas.py).
+- final: el personaje vive el final que decidió el Director y escribe sus últimos mensajes; la partida termina.
+- resumen: rehace el resumen acumulado de la conversación cada RESUMEN_CADA mensajes.
 
 El reloj de la historia avanza con la hora real, a la velocidad de la partida (1×, 2× o 4×), y empieza a la hora que
 dijo el Director. Las llamadas al modelo las hace el worker del PC; si no está disponible, lanzan NoDisponible y la
@@ -25,12 +28,15 @@ from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Callable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from comun import biblia, dados, director, personaje, prompts, tablas
+from comun import biblia, dados, director, personaje, prompts, reglas, tablas
 from vps.db import DB
 
 log = logging.getLogger("juego")
 
 TURNOS_POR_REVISION = 10   # el Director revisa cada tantos turnos del personaje
+TURNOS_REVISION_FINAL = 4  # pasado el máximo de días, más a menudo (tiene que llevarla a un final)
+TURNOS_ENTRE_URGENTES = 2  # revisiones por un momento clave: como poco, separadas por tantos turnos
+RESUMEN_CADA = 40          # mensajes nuevos que piden rehacer el resumen acumulado
 MENSAJES_CONTEXTO = 80     # mensajes que se cargan de la base de datos para el contexto
 RETRASO_MAX = 600          # segundos como mucho entre dos mensajes seguidos del personaje
 VELOCIDADES = (1, 2, 4)
@@ -79,7 +85,11 @@ def sincronizar(partida: dict, ahora: float):
     e = partida["estado"]
     t = mundo(e, ahora)
     e["hora_mundo"] = _hhmm(t)
-    e["dia_partida"] = int(t // 86400 - e["inicio_mundo_seg"] // 86400) + 1
+    dia = int(t // 86400 - e["inicio_mundo_seg"] // 86400) + 1
+    if dia > e.get("dia_partida", 1):
+        e["dias_sin_evento"] = e.get("dias_sin_evento", 0) + dia - e.get("dia_partida", 1)
+    e["dia_partida"] = dia
+    reglas.drenar(e, t)
     if e.get("en_comunicador"):
         e["minutos_en_comunicador"] = int((ahora - e.get("en_comunicador_desde", ahora)) * velocidad(e) // 60)
 
@@ -195,8 +205,10 @@ def guardar(db: DB, partida: dict):
 
 # --- turnos del personaje -----------------------------------------------------------------------------------------
 
-def turno_personaje(db: DB, llm: Callable, partida: dict, suceso: str, ahora: float, rng: random.Random) -> dict:
-    """Pide un turno, guarda los mensajes con su retraso, tira los dados y programa la vuelta si se va."""
+def turno_personaje(db: DB, llm: Callable, partida: dict, suceso: str, ahora: float, rng: random.Random,
+                    final: bool = False) -> dict:
+    """Pide un turno, guarda los mensajes con su retraso, tira los dados, programa la vuelta si se va y pide al
+    Director que revise cuando toca. final: sus últimos mensajes (sin dados, sin vuelta, sin Director)."""
     idioma = partida["idioma"]
     tx = prompts.textos(idioma)
     e = partida["estado"]
@@ -207,6 +219,9 @@ def turno_personaje(db: DB, llm: Callable, partida: dict, suceso: str, ahora: fl
         suceso = nota + "\n\n" + suceso
     if e.get("dados_pendientes"):
         suceso = e.pop("dados_pendientes") + "\n\n" + suceso
+    if e.get("en_peligro") and not final:
+        suceso += "\n\n" + tx["en_peligro"]
+    salud_antes, heridas_antes = e["salud"], len(e.get("heridas", []))
     antes = len(partida["conversacion"])
     r = personaje.turno(llm, partida, suceso, idioma, mecanica(partida["biblia"]))
     if not r.datos:
@@ -216,27 +231,49 @@ def turno_personaje(db: DB, llm: Callable, partida: dict, suceso: str, ahora: fl
     for msg, entrada in zip(r.datos.get("mensajes", []), partida["conversacion"][antes:]):
         t += min(msg.get("retraso_seg", 0), RETRASO_MAX)
         db.mensaje(partida["id"], "personaje", entrada["texto"], enviado_at=t)
+    if r.avisos:
+        log.info("partida %s: %s", partida["id"], "; ".join(r.avisos))
+    if final:
+        return r.datos
+    # Salud: la muerte avisa antes (si no, no baja de 1); si llega, el Director escribe el final
+    salud = reglas.tras_turno(partida)
     # Dados: el resultado se le da en el siguiente turno
+    clave = salud is not None or e["salud"] < 50 <= salud_antes or len(e.get("heridas", [])) > heridas_antes
     acc = r.datos.get("accion")
+    e.pop("ultima_tirada", None)
     if acc:
         res = dados.tirar(acc["riesgo"], rng)
         db.x("INSERT INTO tiradas (partida_id, accion, riesgo, resultado, at) VALUES (?, ?, ?, ?, ?)",
              partida["id"], acc["descripcion"], acc["riesgo"], res, ahora)
         e["dados_pendientes"] = prompts.t(tx["dados"], accion=acc["descripcion"], resultado=tx[f"dados_{res}"])
+        e["ultima_tirada"] = {"riesgo": acc["riesgo"], "resultado": res}
+        clave = clave or (res == "fallo" and acc["riesgo"] != "bajo")
     # Se va: vuelve dentro de en_minutos del mundo (contados desde su último mensaje)
     despertar = r.datos.get("siguiente_despertar")
-    if despertar:
+    if despertar and not e.get("muriendo"):
         e["dispositivo_encendido"] = despertar.get("dispositivo_encendido", True)
         db.nuevo_evento(partida["id"], "despertar", t + segundos_reales(e, despertar["en_minutos"]),
                         dict(despertar, salio_at=t))
-    # Revisión del Director cada N turnos
+    # Revisión del Director: cada N turnos, en los momentos clave y una vez al día como poco
     e["turnos_desde_director"] = e.get("turnos_desde_director", 0) + 1
-    if e["turnos_desde_director"] >= TURNOS_POR_REVISION and not db.pendiente(partida["id"], "director"):
+    cada = TURNOS_REVISION_FINAL if reglas.fase(partida) in ("pasado", "obligado") else TURNOS_POR_REVISION
+    toca = (e["turnos_desde_director"] >= cada or salud == "muerte"
+            or (clave and e["turnos_desde_director"] >= TURNOS_ENTRE_URGENTES)
+            or e.get("dia_partida", 1) > e.get("dia_ultima_revision", 1))
+    if toca and not e.get("final") and not db.pendiente(partida["id"], "director"):
         db.nuevo_evento(partida["id"], "director", ahora)
         e["turnos_desde_director"] = 0
-    if r.avisos:
-        log.info("partida %s: %s", partida["id"], "; ".join(r.avisos))
+        e["dia_ultima_revision"] = e.get("dia_partida", 1)
+    pedir_resumen(db, partida, ahora)
     return r.datos
+
+
+def pedir_resumen(db: DB, partida: dict, ahora: float):
+    desde = partida["memoria"].get("resumen_hasta", 0)
+    n = db.uno("SELECT COUNT(*) AS n FROM mensajes WHERE partida_id = ? AND id > ? AND autor != 'sistema' "
+               "AND perdido = 0", partida["id"], desde)["n"]
+    if n >= RESUMEN_CADA and not db.pendiente(partida["id"], "resumen"):
+        db.nuevo_evento(partida["id"], "resumen", ahora)
 
 
 def _texto_jugador(filas) -> str:
@@ -269,7 +306,7 @@ def atender(db: DB, evento, llms: dict[str, Callable], ahora: float | None = Non
     e = partida["estado"]
 
     # Horas de silencio: nada que le escriba al jugador por iniciativa del personaje, salvo que esté despierto
-    habla = tipo == "despertar" or (tipo == "suceso" and e.get("en_comunicador"))
+    habla = tipo in ("despertar", "final") or (tipo == "suceso" and e.get("en_comunicador"))
     if habla and en_silencio(partida["brief"], ahora) and not jugador_activo(db, pid, ahora):
         fin = fin_silencio(partida["brief"], ahora) + rng.uniform(0, 20 * 60)
         raise Aplazar(fin, dict(payload, noche=True) if tipo == "despertar" else payload)
@@ -313,7 +350,16 @@ def atender(db: DB, evento, llms: dict[str, Callable], ahora: float | None = Non
             db.marcar_leidos([f["id"] for f in filas], ahora)
 
     elif tipo == "director":
-        ev = director.revisar(llms["fondo"], partida, partida["idioma"])
+        if e.get("final"):
+            return  # ya está decidido
+        d = director.revisar(llms["fondo"], partida, partida["idioma"])
+        ev = d["evento"]
+        if d["final"]:
+            # Se acabó: lo que estaba programado sobra; el personaje vive el final (vuelva o no al comunicador)
+            db.x("UPDATE eventos SET estado = 'cancelado' WHERE partida_id = ? AND estado = 'pendiente' "
+                 "AND tipo IN ('despertar', 'suceso', 'director')", pid)
+            db.nuevo_evento(pid, "final", ahora)
+            ev = None
         if ev and ev.get("visible_para_personaje"):
             db.nuevo_evento(pid, "suceso", ahora + segundos_reales(e, ev.get("cuando_minutos", 0)),
                             {"texto": ev["texto"]})
@@ -321,8 +367,47 @@ def atender(db: DB, evento, llms: dict[str, Callable], ahora: float | None = Non
             m = partida["memoria"]
             m["notas_director"] = (m.get("notas_director", []) + [f"(world, unseen) {ev['texto']}"])[-director.NOTAS_GUARDADAS:]
 
+    elif tipo == "final":
+        f = e.get("final")
+        if not f:
+            return
+        filas = db.no_leidos(pid)
+        clave_tx = "final_muerte" if f["tipo"] == "muerte" else "final"
+        suceso = prompts.t(tx[clave_tx], escena=f["escena"])
+        if filas:
+            suceso = prompts.t(tx["jugador"], mensajes=_texto_jugador(filas)) + "\n\n" + suceso
+        _volver(e, ahora)
+        turno_personaje(db, llms["fondo"], partida, suceso, ahora, rng, final=True)
+        db.marcar_leidos([f_["id"] for f_ in filas], ahora)
+        e["finalizada"] = True
+        guardar(db, partida)
+        terminar(db, pid, ahora, fin=True)
+        return
+
+    elif tipo == "resumen":
+        desde = partida["memoria"].get("resumen_hasta", 0)
+        filas = db.q("SELECT * FROM (SELECT * FROM mensajes WHERE partida_id = ? AND id > ? AND autor != 'sistema' "
+                     "AND perdido = 0 ORDER BY id DESC LIMIT 300) ORDER BY id", pid, desde)
+        if filas:
+            hora = lambda ts: _hhmm(mundo(e, ts))  # noqa: E731
+            nuevos = [{"autor": f_["autor"], "texto": f_["texto"], "hora": hora(f_["enviado_at"])} for f_ in filas]
+            texto = director.resumir(llms["fondo"], partida, nuevos, partida["idioma"])
+            if texto:
+                partida["memoria"]["resumen"] = texto
+                partida["memoria"]["resumen_hasta"] = filas[-1]["id"]
+
     guardar(db, partida)
     responder_pendientes(db, pid, ahora)
+
+
+def terminar(db: DB, pid: int, ahora: float, fin: bool = False):
+    """La partida termina: con su final (fin=True, mensaje «fin» en el chat cuando haya llegado lo último que
+    escribió) o abandonada por el jugador. Lo pendiente se cancela."""
+    db.x("UPDATE eventos SET estado = 'cancelado' WHERE partida_id = ? AND estado = 'pendiente'", pid)
+    if fin:
+        ultimo = db.uno("SELECT MAX(enviado_at) AS t FROM mensajes WHERE partida_id = ?", pid)
+        db.mensaje(pid, "sistema", "fin", enviado_at=max(ahora, (ultimo["t"] or ahora)) + 1)
+    db.guardar_partida(pid, estado="terminada", terminada=ahora)
 
 
 def responder_pendientes(db: DB, pid: int, ahora: float):
@@ -342,7 +427,8 @@ def crear_historia(db: DB, pid: int, llm: Callable, ahora: float, rng: random.Ra
     t = tablas.cargar(idioma)
     semilla = tablas.semilla(rng, t)
     brief = tablas.Brief(**{k: v for k, v in p["brief"].items() if k in tablas.Brief.__dataclass_fields__})
-    partida = biblia.generar(llm, semilla, brief, idioma, primer_mensaje=False)
+    anterior = continuacion(db, p["partida_anterior_id"], idioma) if p.get("partida_anterior_id") else None
+    partida = biblia.generar(llm, semilla, brief, idioma, primer_mensaje=False, anterior=anterior)
     e = partida["estado"]
     e["desfase_seg"] = desfase_inicial(e["hora_mundo"], ahora)
     e["inicio_mundo_seg"] = ahora + e["desfase_seg"]
@@ -356,6 +442,29 @@ def crear_historia(db: DB, pid: int, llm: Callable, ahora: float, rng: random.Ra
     turno_personaje(db, llm, partida, prompts.textos(idioma)["primer_mensaje"], ahora, rng)
     guardar(db, partida)
     db.guardar_partida(pid, estado="activa")  # activa cuando ya tiene su primer mensaje
+
+
+def continuacion(db: DB, pid: int, idioma: str) -> str | None:
+    """Lo que la nueva historia tiene que saber de la anterior (para continuarla)."""
+    p = db.partida(pid)
+    if not p or not p["biblia"]:
+        return None
+    b, e, m = p["biblia"], p["estado_mundo"] or {}, p["memoria"] or {}
+    pe = b["personaje"]
+    final = e.get("final") or {}
+    datos = {
+        "title": b["titulo"], "premise": b["premisa"], "world_rules": b["reglas_mundo"],
+        "character": {k: pe.get(k) for k in ("nombre", "oficio", "edad", "origen", "rasgo", "defecto", "trasfondo",
+                                             "voz")},
+        "player_role": b.get("papel_jugador"),
+        "ending": {"type": final.get("tipo"), "why": final.get("motivo"), "scene": final.get("escena")}
+        if final else "abandoned before the end",
+        "secrets": [s.get("concretado") or s["vago"] for s in b.get("secretos", [])],
+        "summary": m.get("resumen", ""),
+        "facts": (m.get("hechos") or [])[-12:],
+    }
+    return prompts.t(prompts.textos(idioma)["continuacion"],
+                     anterior=json.dumps(datos, ensure_ascii=False, indent=1))
 
 
 # --- sin PC: respaldo o «sin señal» --------------------------------------------------------------------------------

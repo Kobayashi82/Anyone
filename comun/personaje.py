@@ -37,7 +37,7 @@ def mensajes_turno(partida: dict, suceso: str, idioma: str = "en", mecanica: str
     usuario = prompts.rellenar(
         idioma, "personaje_turno", nombre=p["nombre"],
         hora=e["hora_mundo"], ubicacion=e["ubicacion"], actividad=e["actividad"], salud=e["salud"],
-        heridas=", ".join(f"{h['tipo']} ({h['efecto']})" for h in e["heridas"]) or tx["ninguna"],
+        heridas=", ".join(_herida(h, tx) for h in e["heridas"]) or tx["ninguna"],
         recursos=", ".join(f"{k}: {_num(v['cantidad'])} {v['unidad']}" for k, v in e["recursos"].items())
         or tx["ninguna"],
         inventario=", ".join(e["inventario"]) or tx["ninguna"],
@@ -46,11 +46,17 @@ def mensajes_turno(partida: dict, suceso: str, idioma: str = "en", mecanica: str
         hechos=_lista(m["hechos"], tx["ninguna"]),
         reglas=_lista(b["reglas_mundo"], "-"),
         papel=b["papel_jugador"],
+        resumen=m.get("resumen") or tx["sin_resumen"],
         conversacion=conversacion(partida, idioma),
         suceso=suceso)
     if mecanica == "mensajes":
         usuario += "\n" + tx["dispositivo_encendido"]
     return [{"role": "system", "content": sistema}, {"role": "user", "content": usuario}]
+
+
+def _herida(h: dict, tx: dict) -> str:
+    tendencia = tx["tendencia"].get(h.get("tendencia", ""), "")
+    return f"{h['tipo']} ({h['efecto']}" + (f"; {tendencia})" if tendencia else ")")
 
 
 def conversacion(partida: dict, idioma: str = "en", ultimos: int = MENSAJES_EN_CONTEXTO) -> str:

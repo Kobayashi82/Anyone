@@ -149,3 +149,30 @@ def test_push(tmp_path):
         m = await (await c.get("/manifest.webmanifest")).json(content_type=None)
         assert m["display"] == "standalone"
     _con_cliente(tmp_path, prueba)
+
+
+def test_fin_historia_y_continuar(tmp_path):
+    A = {"Remote-User": "ana"}
+
+    async def prueba(c):
+        db: DB = c.server.app["db"]
+        pid = (await (await c.post("/api/partidas", json={}, headers=A)).json())["id"]
+        # todavía no ha terminado: ni historia ni continuar
+        assert "historia" not in await (await c.get(f"/api/partidas/{pid}", headers=A)).json()
+        assert (await c.post(f"/api/partidas/{pid}/continuar", headers=A)).status == 409
+        biblia = {"titulo": "T", "personaje": {"nombre": "Ana Ruiz"}, "secretos": [], "brief": {}}
+        estado = {"final": {"tipo": "rescate", "motivo": "m", "escena": "e"}, "dia_partida": 7, "salud": 40}
+        db.guardar_partida(pid, estado="activa", biblia=biblia, estado_mundo=estado,
+                           memoria={"hilos_abiertos": [], "semillas": [], "hechos": []})
+        assert (await c.post(f"/api/partidas/{pid}/terminar", headers=A)).status == 200
+        d = await (await c.get(f"/api/partidas/{pid}", headers=A)).json()
+        assert d["estado"] == "terminada" and d["final"] == "rescate"
+        assert d["historia"]["final"]["tipo"] == "rescate" and "brief" not in d["historia"]["biblia"]
+        r = await (await c.post(f"/api/partidas/{pid}/continuar", headers=A)).json()
+        assert db.partida(r["id"])["partida_anterior_id"] == pid
+        # pedirlo otra vez lleva a la misma continuación
+        assert (await (await c.post(f"/api/partidas/{pid}/continuar", headers=A)).json())["id"] == r["id"]
+        d = await (await c.get(f"/api/partidas/{pid}", headers=A)).json()
+        assert d["historia"]["siguiente"] == r["id"]
+        assert (await c.post(f"/api/partidas/{pid}/continuar", headers={"Remote-User": "beto"})).status == 404
+    _con_cliente(tmp_path, prueba)

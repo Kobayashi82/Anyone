@@ -59,9 +59,9 @@ CREATE INDEX IF NOT EXISTS mensajes_partida ON mensajes(partida_id, id);
 CREATE TABLE IF NOT EXISTS eventos (
     id INTEGER PRIMARY KEY,
     partida_id INTEGER NOT NULL REFERENCES partidas(id),
-    tipo TEXT NOT NULL,                -- biblia | respuesta | despertar | director | suceso
+    tipo TEXT NOT NULL,                -- biblia | respuesta | despertar | director | suceso | final | resumen
     wake_at REAL NOT NULL,
-    prioridad INTEGER NOT NULL,        -- 1 respuesta, 2 despertar/suceso, 3 director, 4 biblia
+    prioridad INTEGER NOT NULL,        -- 1 respuesta, 2 despertar/suceso/final, 3 director, 4 biblia, 5 resumen
     payload_json TEXT NOT NULL DEFAULT '{}',
     estado TEXT NOT NULL DEFAULT 'pendiente',   -- pendiente | haciendo | hecho | fallido | cancelado
     intentos INTEGER NOT NULL DEFAULT 0,
@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS retos (
 );
 """
 
-PRIORIDAD = {"respuesta": 1, "despertar": 2, "suceso": 2, "director": 3, "biblia": 4}
+PRIORIDAD = {"respuesta": 1, "despertar": 2, "suceso": 2, "final": 2, "director": 3, "biblia": 4, "resumen": 5}
 
 
 class DB:
@@ -161,11 +161,13 @@ class DB:
 
     # --- partidas ----------------------------------------------------------------------------------------------
 
-    def nueva_partida(self, usuario_id: int, brief: dict, idioma: str = "en") -> int:
+    def nueva_partida(self, usuario_id: int, brief: dict, idioma: str = "en", anterior: int | None = None) -> int:
+        """anterior: la partida que esta continúa."""
         ahora = time.time()
         with self.cerrojo:
-            pid = self.x("INSERT INTO partidas (usuario_id, estado, idioma, creada, actualizada, brief_json) "
-                         "VALUES (?, 'creando', ?, ?, ?, ?)", usuario_id, idioma, ahora, ahora, json.dumps(brief))
+            pid = self.x("INSERT INTO partidas (usuario_id, estado, idioma, creada, actualizada, brief_json, "
+                         "partida_anterior_id) VALUES (?, 'creando', ?, ?, ?, ?, ?)", usuario_id, idioma, ahora, ahora,
+                         json.dumps(brief), anterior)
             self.nuevo_evento(pid, "biblia", ahora)
         return pid
 

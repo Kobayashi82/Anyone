@@ -37,7 +37,8 @@ MARGEN = {
 VIGILANCIA = 60          # cada cuánto se pregunta al worker cómo está
 VIGILANCIA_SIN_PC = 20   # si no estaba disponible, más a menudo (para contestar en cuanto vuelva)
 
-TEXTO_SISTEMA = {"sin_senal": {"es": "Se ha cortado la señal", "en": "The signal dropped"}}
+TEXTO_SISTEMA = {"sin_senal": {"es": "Se ha cortado la señal", "en": "The signal dropped"},
+                 "fin": {"es": "Fin de la historia", "en": "The end"}}
 
 
 class Bus:

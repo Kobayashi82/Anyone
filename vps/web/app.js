@@ -52,7 +52,24 @@ const EN = {
     'On iPhone, notifications only work with the page added to the home screen.',
   'Enviado. Debería llegar en unos segundos.': 'Sent. It should arrive in a few seconds.',
   'No hay ningún dispositivo con avisos.': 'No device has notifications on.',
+  'Fin de la historia': 'The end', 'Ver la historia': 'See the story', 'Continuar la historia': 'Continue the story',
+  'Ir a la continuación': 'Go to the sequel', 'Abandonada': 'Abandoned', 'La historia completa': 'The whole story',
+  'Lo que solo sabía el Director. El texto está en inglés, como la partida.':
+    'What only the Director knew. The text is in English, like the game.',
+  'Día': 'Day', 'salud': 'health', 'La premisa': 'The premise', 'Objetivo final': 'Final goal',
+  'El personaje': 'The character', 'Rasgo': 'Trait', 'Defecto': 'Flaw', 'Los secretos': 'The secrets',
+  'Nunca se llegó a concretar.': 'It was never decided.', 'lo descubrió': 'they found out', 'nunca lo supo': 'they never knew',
+  'Reglas del mundo': 'World rules', 'Lugares': 'Places', 'El comunicador': 'The communicator', 'Tu papel': 'Your role',
+  'Semillas': 'Seeds', 'dio fruto': 'paid off', 'no llegó a usarse': 'never used', 'Hilos sin cerrar': 'Loose threads',
+  'Finales posibles': 'Possible endings', 'Lo que pasó': 'What happened', 'Los dados': 'The dice',
+  'Salió bien': 'Worked', 'A medias': 'Partly', 'Salió mal': 'Went wrong', 'Notas del Director': "Director's notes",
+  'Continuación de': 'Sequel to', 'Ver la anterior': 'See the previous one',
+  'rescate': 'rescue', 'salvarse_solo': 'saved themselves', 'muerte': 'death', 'final_abierto': 'open ending',
+  'agridulce': 'bittersweet',
 }
+const FINALES = { rescate: 'rescate', salvarse_solo: 'salvarse_solo', muerte: 'muerte', final_abierto: 'final_abierto', agridulce: 'agridulce' }
+const FINALES_ES = { salvarse_solo: 'se salvó solo', final_abierto: 'final abierto' }
+const nombreFinal = (tipo) => (idioma === 'es' ? FINALES_ES[tipo] || tipo : t(FINALES[tipo] || tipo))
 
 let idioma = localStorage.getItem('anyone-idioma') || (navigator.language.startsWith('es') ? 'es' : 'en')
 const t = (s) => (idioma === 'en' && EN[s]) || s
@@ -106,9 +123,11 @@ async function pc() {
 
 let temporizador = null
 let partidaAbierta = null
+let vistaActual = 'lista'
 
 function mostrar(vista) {
-  for (const v of ['lista', 'nueva', 'chat']) $('#vista-' + v).hidden = v !== vista
+  vistaActual = vista
+  for (const v of ['lista', 'nueva', 'chat', 'historia']) $('#vista-' + v).hidden = v !== vista
   $('#atras').hidden = vista === 'lista'
   $('#marca').hidden = vista === 'chat'
   $('#cabecera-chat').hidden = vista !== 'chat'
@@ -119,14 +138,14 @@ function mostrar(vista) {
 
 function estadoPartida(p) {
   if (p.estado === 'creando') return ['Creando la historia…', 'escribe']
-  if (p.estado === 'terminada') return ['terminada', '']
+  if (p.estado === 'terminada') return [p.final ? nombreFinal(p.final) : 'terminada', '']
   if (p.estado === 'error') return ['error al crearla', '']
   if (p.escribiendo) return ['escribiendo…', 'escribe']
   if (p.sin_senal) return ['sin señal', '']
   return p.en_comunicador ? ['en el comunicador', 'vivo'] : ['no está en el comunicador', '']
 }
 
-const SISTEMA = { sin_senal: 'Se ha cortado la señal' }
+const SISTEMA = { sin_senal: 'Se ha cortado la señal', fin: 'Fin de la historia' }
 const textoMensaje = (m) => (m.autor === 'sistema' ? t(SISTEMA[m.texto] || m.texto) : m.texto)
 
 async function vistaLista() {
@@ -320,7 +339,110 @@ function pintarChat(id, p) {
   $('#aviso-chat').textContent = aviso
   $('#aviso-chat').hidden = !aviso
   $('#redactar').hidden = p.estado !== 'activa'
+  const h = p.historia
+  $('#fin').hidden = !h
+  if (h) {
+    $('#continuar').hidden = !h.final && !h.siguiente
+    $('#continuar').textContent = t(h.siguiente ? 'Ir a la continuación' : 'Continuar la historia')
+  }
+  $('#menu-historia').hidden = !h
+  $('#abandonar').hidden = p.estado === 'terminada'
   contar()
+}
+
+$('#ver-historia').onclick = () => { location.hash = `#/p/${partidaAbierta}/historia` }
+$('#menu-historia').onclick = () => { $('#hoja').hidden = true; location.hash = `#/p/${partidaAbierta}/historia` }
+$('#continuar').onclick = async () => {
+  const h = partida?.historia
+  if (h?.siguiente) { location.hash = '#/p/' + h.siguiente; return }
+  $('#continuar').disabled = true
+  try {
+    const { id } = await api(`partidas/${partidaAbierta}/continuar`, { method: 'POST' })
+    location.hash = '#/p/' + id
+  } catch (err) {
+    alert(t('Error') + ': ' + err.message)
+  } finally {
+    $('#continuar').disabled = false
+  }
+}
+
+// --- la historia completa (al terminar) ---------------------------------------------------------------------------
+
+function el(etiqueta, clase, texto) {
+  const e = document.createElement(etiqueta)
+  if (clase) e.className = clase
+  if (texto !== undefined && texto !== null) e.textContent = texto
+  return e
+}
+
+function bloque(titulo, ...hijos) {
+  const s = el('section', 'bloque')
+  s.append(el('h2', '', t(titulo)), ...hijos.filter(Boolean))
+  return s
+}
+
+function lista(cosas, pinta = (x) => x) {
+  const ul = el('ul')
+  for (const c of cosas) {
+    const li = el('li')
+    const r = pinta(c)
+    if (typeof r === 'string') li.textContent = r
+    else li.append(...r)
+    ul.append(li)
+  }
+  return ul
+}
+
+async function vistaHistoria(id) {
+  mostrar('historia')
+  partidaAbierta = null
+  const cont = $('#historia')
+  cont.replaceChildren()
+  let p
+  try { p = await api('partidas/' + id) } catch (e) { cont.append(el('p', 'nota', e.message)); return }
+  $('#vista-historia').dataset.id = id
+  const h = p.historia
+  if (!h) { location.hash = '#/p/' + id; return }
+  const b = h.biblia
+  const pe = b.personaje || {}
+  cont.append(el('p', 'nota', t('La historia completa')), el('h1', '', b.titulo))
+  if (h.anterior) {
+    const a = el('a', 'enlace', t('Ver la anterior'))
+    a.href = `#/p/${h.anterior}/historia`
+    const linea = el('p', 'nota', t('Continuación de') + ' · ')
+    linea.append(a)
+    cont.append(linea)
+  }
+  const fin = el('div', 'final ' + (h.final?.tipo || 'abandonada'))
+  fin.append(el('div', 'final-tipo', h.final ? nombreFinal(h.final.tipo) : t('Abandonada')))
+  if (h.final) fin.append(el('p', '', h.final.escena), el('p', 'nota', h.final.motivo))
+  fin.append(el('p', 'nota', `${t('Día')} ${h.dia ?? '?'} · ${t('salud')} ${h.salud ?? '?'}/100`))
+  cont.append(fin, el('p', 'nota', t('Lo que solo sabía el Director. El texto está en inglés, como la partida.')))
+
+  cont.append(bloque('La premisa', el('p', '', b.premisa), el('p', 'nota', t('Objetivo final') + ': ' + b.objetivo_final)))
+  cont.append(bloque('El personaje',
+    el('p', 'destacado', [pe.nombre, pe.edad, pe.oficio, pe.origen].filter(Boolean).join(' · ')),
+    el('p', 'nota', `${t('Rasgo')}: ${pe.rasgo} · ${t('Defecto')}: ${pe.defecto}`),
+    el('p', '', pe.trasfondo)))
+  cont.append(bloque('Los secretos', lista(b.secretos || [], (s) => {
+    const r = [el('span', 'nota', s.vago), el('br')]
+    r.push(el('span', '', s.concretado || t('Nunca se llegó a concretar.')))
+    if (s.concretado) r.push(el('span', 'chip', t(s.revelado ? 'lo descubrió' : 'nunca lo supo')))
+    return r
+  })))
+  if (h.resumen) cont.append(bloque('Lo que pasó', el('p', '', h.resumen)))
+  cont.append(bloque('Semillas', lista(h.semillas, (s) => [el('span', '', s.texto + ' '), el('span', 'chip', t(s.usada ? 'dio fruto' : 'no llegó a usarse'))])))
+  if (h.hilos_abiertos.length) cont.append(bloque('Hilos sin cerrar', lista(h.hilos_abiertos, (x) => x.texto)))
+  const d = h.tiradas || {}
+  cont.append(bloque('Los dados', el('p', '', `${t('Salió bien')}: ${d.exito || 0} · ${t('A medias')}: ${d.parcial || 0} · ${t('Salió mal')}: ${d.fallo || 0}`)))
+  cont.append(bloque('Reglas del mundo', lista(b.reglas_mundo || [])))
+  cont.append(bloque('Lugares', lista(b.lugares || [], (l) => [el('b', '', l.nombre + ': '), el('span', '', l.descripcion)])))
+  const canal = b.canal || {}
+  cont.append(bloque('El comunicador', el('p', '', canal.tipo), lista(canal.limitaciones || []),
+    el('p', 'nota', t('Tu papel') + ': ' + b.papel_jugador)))
+  cont.append(bloque('Finales posibles', el('p', '', (b.tipos_final || []).map(nombreFinal).join(' · '))))
+  const notas = [...(b.notas_revision || []), ...(h.notas_director || [])]
+  if (notas.length) cont.append(bloque('Notas del Director', lista(notas)))
 }
 
 $('#redactar').onsubmit = async (e) => {
@@ -468,7 +590,9 @@ $('#abandonar').onclick = async () => {
   if (!partidaAbierta || !confirm(t('¿Abandonar esta partida? No se puede deshacer.'))) return
   await api(`partidas/${partidaAbierta}/terminar`, { method: 'POST' })
 }
-$('#atras').onclick = () => { location.hash = '#/' }
+$('#atras').onclick = () => {
+  location.hash = vistaActual === 'historia' ? '#/p/' + $('#vista-historia').dataset.id : '#/'
+}
 $('#nueva').onclick = () => { location.hash = '#/nueva' }
 $('#idioma').onclick = () => {
   idioma = idioma === 'es' ? 'en' : 'es'
@@ -483,6 +607,8 @@ function ruta() {
   const h = location.hash
   const m = h.match(/^#\/p\/(\d+)$/)
   if (m) return vistaChat(+m[1])
+  const mh = h.match(/^#\/p\/(\d+)\/historia$/)
+  if (mh) return vistaHistoria(+mh[1])
   partidaAbierta = null
   if (h === '#/nueva') return vistaNueva()
   vistaLista()

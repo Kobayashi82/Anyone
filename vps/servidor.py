@@ -69,6 +69,7 @@ def _resumen(db: DB, p: dict, ahora: float) -> dict:
         "personaje": (p["biblia"] or {}).get("personaje", {}).get("nombre", ""),
         "en_comunicador": bool(e.get("en_comunicador")),
         "sin_senal": bool(e.get("sin_senal")),
+        "final": (e.get("final") or {}).get("tipo"),
         "escribiendo": escribiendo(db, p["id"], ahora),
         # Algo de esta partida espera al PC (ya ha fallado al menos un intento)
         "esperando_pc": db.uno("SELECT 1 FROM eventos WHERE partida_id = ? AND estado = 'pendiente' "
@@ -104,14 +105,35 @@ def estado_partida(db: DB, p: dict, ahora: float, tras: float = 0) -> dict:
     canal = (p["biblia"] or {}).get("canal") or {}
     r["canal"] = {"mecanica": juego.mecanica(p["biblia"]), "limite": juego.limite_caracteres(p["biblia"]),
                   "tipo": canal.get("tipo", "")}
-    if p["estado"] == "terminada":
-        r["biblia"] = p["biblia"]
+    if p["estado"] == "terminada" and p["biblia"]:
+        r["historia"] = historia(db, p)
     return r
+
+
+def historia(db: DB, p: dict) -> dict:
+    """Lo que el jugador ve al terminar: la biblia del Director entera, el final, cómo quedó todo y las tiradas."""
+    e, m = p["estado_mundo"] or {}, p["memoria"] or {}
+    tiradas = db.q("SELECT resultado, COUNT(*) AS n FROM tiradas WHERE partida_id = ? GROUP BY resultado", p["id"])
+    siguiente = db.uno("SELECT id FROM partidas WHERE partida_anterior_id = ? ORDER BY id DESC LIMIT 1", p["id"])
+    return {
+        "biblia": {k: v for k, v in p["biblia"].items() if k != "brief"},
+        "final": e.get("final"),
+        "dia": e.get("dia_partida"),
+        "salud": e.get("salud"),
+        "hilos_abiertos": m.get("hilos_abiertos", []),
+        "semillas": m.get("semillas", []),
+        "hechos": m.get("hechos", []),
+        "resumen": m.get("resumen", ""),
+        "notas_director": m.get("notas_director", []),
+        "tiradas": {f["resultado"]: f["n"] for f in tiradas},
+        "anterior": p.get("partida_anterior_id"),
+        "siguiente": siguiente["id"] if siguiente else None,
+    }
 
 
 def escribiendo(db: DB, pid: int, ahora: float) -> bool:
     """«Escribiendo…»: hay una respuesta generándose o mensajes del personaje que aún no han llegado."""
-    if db.uno("SELECT 1 FROM eventos WHERE partida_id = ? AND tipo IN ('respuesta', 'suceso', 'despertar') "
+    if db.uno("SELECT 1 FROM eventos WHERE partida_id = ? AND tipo IN ('respuesta', 'suceso', 'despertar', 'final') "
               "AND estado = 'haciendo'", pid):
         return True
     return db.uno("SELECT 1 FROM mensajes WHERE partida_id = ? AND autor = 'personaje' AND enviado_at > ?",
@@ -254,13 +276,27 @@ async def escribir(req):
 
 
 async def terminar(req):
-    """Abandonar una partida (en la fase 3 llega el fin de verdad, con la biblia)."""
+    """Abandonar una partida (el final de verdad lo decide el Director). Después se puede ver la historia."""
     p = partida_del_usuario(req)
-    db: DB = req.app["db"]
-    db.guardar_partida(p["id"], estado="terminada", terminada=time.time())
-    db.x("UPDATE eventos SET estado = 'cancelado' WHERE partida_id = ? AND estado = 'pendiente'", p["id"])
+    if p["estado"] in ("activa", "creando"):
+        juego.terminar(req.app["db"], p["id"], time.time())
     req.app["motor"].bus.publicar(p["id"])
     return web.json_response({"ok": True})
+
+
+async def continuar(req):
+    """Una historia nueva que parte del final de esta (mismo brief; la crea el Director como cualquier otra)."""
+    u = usuario(req)
+    p = partida_del_usuario(req)
+    db: DB = req.app["db"]
+    if p["estado"] != "terminada" or not p["biblia"]:
+        raise web.HTTPConflict(text="La partida no ha terminado")
+    ya = db.uno("SELECT id FROM partidas WHERE partida_anterior_id = ?", p["id"])
+    if ya:
+        return web.json_response({"id": ya["id"]})
+    pid = db.nueva_partida(u["id"], p["brief"], idioma=p["idioma"], anterior=p["id"])
+    req.app["motor"].despertar()
+    return web.json_response({"id": pid})
 
 
 # --- avisos (Web Push) ---------------------------------------------------------------------------------------------
@@ -358,6 +394,7 @@ def crear_app(db: DB, llms: dict, prefijos: tuple[str, ...] = ("",)) -> web.Appl
         app.router.add_post(p + "/api/push/probar", push_probar)
         app.router.add_post(p + "/api/partidas/{id}/mensajes", escribir)
         app.router.add_post(p + "/api/partidas/{id}/terminar", terminar)
+        app.router.add_post(p + "/api/partidas/{id}/continuar", continuar)
         app.router.add_static(p + "/static/", WEB, append_version=False)
 
     async def arrancar(app):

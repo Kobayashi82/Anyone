@@ -7,7 +7,7 @@
   "vuelta_noche": "It took much longer than you planned: night came and you slept.",
   "vuelta_respaldo": "Earlier you came back to the communicator ($motivo) and only had time to send this: \"$mensaje\". You haven't answered anything else since.",
   "dispositivo_encendido": "- If you leave (siguiente_despertar), dispositivo_encendido: true if the device stays on and in range, so messages keep arriving while you're away (you'll read them when you're back); false if you turn it off, it dies or you take it out of coverage.",
-  "vuelta_con_mensajes":"While you were away they wrote (you read it now):\n$mensajes",
+  "vuelta_con_mensajes": "While you were away they wrote (you read it now):\n$mensajes",
   "dados": "Result of what you tried ($accion): $resultado.",
   "dados_exito": "it worked",
   "dados_parcial": "it partly worked, with a cost or complication you decide (consistent with the risk)",
@@ -44,5 +44,24 @@
   "suceso_mundo": "Something happens: $texto",
   "sucesos_mientras": "While you were away, this happened: $texto",
   "recordatorio_idioma_director": "Important: write every value in English. The field names are in Spanish, but everything you write must be in English.",
-  "limite_caracteres": "Each message can be at most $limite characters (a limit of this device)."
+  "limite_caracteres": "Each message can be at most $limite characters (a limit of this device).",
+  "sin_resumen": "(nothing yet: the story has just begun)",
+  "ninguno_ahora": "none yet",
+  "reloj_antes": "It is too early for any ending: the final goal must stay out of reach. Keep complicating the way there.",
+  "reloj_entre": "An ending can come now, but only when its conditions are really met in the story (for a rescue, for example: a signal someone can see and someone close enough to see it). Don't rush it: the story can go on until day $max.",
+  "reloj_pasado": "The story has gone past its planned length. Steer it towards an ending now: set up the conditions for one of the possible endings with your next events.",
+  "reloj_obligado": "The story must end now. Choose the ending that best fits what has happened and fill final.",
+  "director_muriendo": "The character's body has given out: after the warning signs, their health has reached zero. This is the end: fill final with the death, and in escena describe how it happens, consistent with their injuries and situation.",
+  "director_peligro": "The character is in danger of dying (health critical). They will show it. Death only comes if things don't improve: you can still give them a hard-won way out, or let it happen.",
+  "obligacion_complicar": "The story has been quiet for too long. You must introduce a problem now (evento), consistent with the world and, ideally, grown from a seed or an open thread.",
+  "obligacion_respiro": "The character has been under pressure for a long time. Give them a respite now: a small win, a quiet moment or some relief, earned and consistent with the world. No new disasters this time.",
+  "en_peligro": "Your health is critical. You feel it: weakness, pain, fever, confusion, whatever fits your injuries. Let it show in how you write. If nothing changes, this could kill you.",
+  "final": "This is the end of your story: $escena\nWrite your final messages to them, living this moment. After this, you won't write again.",
+  "final_muerte": "This is the end: $escena\nWrite your last messages to them as it happens. They may be short, broken or unfinished. After this, you won't write again.",
+  "tendencia": {
+    "mejora": "getting better",
+    "estable": "",
+    "empeora": "getting worse"
+  },
+  "continuacion": "# This story continues an earlier one\n\nThe player already lived a story in this world. Start where it ended: same world, some time later, with what happened as the past. If the character survived, it is the same person (same name, background and voice; they remember the person who helped them, who may or may not be the same now). If they died, the new character is someone connected to them or to what happened. Use the random combination above only as inspiration: continuity with the earlier story comes first.\n\n$anterior"
 }

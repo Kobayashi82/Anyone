@@ -101,6 +101,9 @@ def test_se_va_y_vuelve(entorno):
     assert db.q("SELECT * FROM tiradas WHERE partida_id = ?", pid)
     # mientras está fuera: el mensaje se guarda pero no hay respuesta
     juego.mensaje_jugador(db, pid, "be careful", ahora=T0 + 600)
+    assert not db.pendiente(pid, "respuesta")
+    # (si la tirada falla, el Director revisa: aquí no interesa)
+    db.x("UPDATE eventos SET estado = 'cancelado' WHERE tipo = 'director'")
     assert db.siguiente_evento(T0 + 600) is None
     ev = _siguiente(db, T0 + 65 + 45 * 60)
     assert ev["tipo"] == "despertar"
