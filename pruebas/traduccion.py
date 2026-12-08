@@ -45,10 +45,14 @@ GEMMA = ("You are a professional English (en) to Spanish (es) translator. Your g
          "sensitivities.\nProduce only the Spanish translation, without any additional explanations or commentary. "
          "Please translate the following English text into Spanish:\n\n\n{texto}")
 
-# La plantilla oficial de Hy-MT2 tal cual («Structured Data 2», con contexto): si se le añade algo, el 1.8B
-# traduce el prompt entero en vez del texto
+# La plantilla oficial de Hy-MT2 con contexto («Background Information»), tal cual: es la elegida para el 30B-A3B
+# (fase 9 de Anyone.md). El 1.8B traduce también el contexto, pero el 1.8B está descartado.
 HYMT = ("[Background Information]\n{fondo}\n\nPlease translate the following text into Spanish, taking the provided "
         "background information into consideration.\n\n[Source Text]\n{texto}")
+
+# Sin la indicación de tuteo trata al jugador de usted o de ustedes
+FONDO = ("Text messages in a survival story between two strangers. In Spanish they address each other informally "
+         "(tú, never usted or ustedes). Recent conversation:\n{contexto}")
 
 BONSAI = ("Translate this text message into Spanish from Spain. It is written by {nombre}, a character in a survival "
           "story, texting a stranger. Their voice: {voz}\nKeep the tone, register, length, capitalization and "
@@ -74,7 +78,7 @@ def traducir(tipo: str, caso: dict, historial: list[tuple[str, str]]) -> tuple[s
         d = _post("/completion", {"prompt": prompt, "temperature": 0, "n_predict": 400, "stop": ["<end_of_turn>"]})
         return d["content"].strip(), d.get("tokens_predicted", 0)
     if tipo == "hymt":
-        fondo = f"Text messages in a survival story. Recent conversation:\n{_contexto(caso)}"
+        fondo = FONDO.format(contexto=_contexto(caso))
         d = _post("/v1/chat/completions", {"messages": [{"role": "user", "content": HYMT.format(fondo=fondo,
                                                                                               texto=caso["texto"])}],
                                           "temperature": 0, "max_tokens": 400})

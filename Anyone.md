@@ -521,9 +521,12 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
      - Es el más correcto con diferencia.
      - Usa unos 2 s por mensaje, 0 de VRAM y ~18 GB de RAM solo mientras está cargado. Carga en 2 s: se arranca bajo demanda y se descarga tras un rato sin uso.
      - Como no usa la GPU, no pasa por GPU Swap y puede traducir mientras Bonsai genera.
-   - Cómo usarlo:
-     - Plantilla de contexto oficial («Background Information»), con los mensajes anteriores y la indicación de tuteo (sin ella trata de usted o de ustedes).
+   - Cómo usarlo (decidido, sin dudas pendientes; el prompt exacto está en `HYMT` y `FONDO` de `pruebas/traduccion.py`):
+     - Plantilla **con contexto** oficial («Background Information»), no la básica. En el fondo van los últimos mensajes de la conversación y la indicación de tuteo (sin ella trata de usted o de ustedes).
+     - Temperatura 0; un mensaje por llamada.
      - Si el original va en minúsculas, la traducción también (lo hace el código; el modelo lo pone todo con mayúscula).
+     - Lo ejecuta el worker del PC bajo demanda (llama-server en CPU, se descarga tras un rato sin uso). Se traduce en el mismo turno en que se genera el mensaje (el PC ya está encendido), también el mensaje de respaldo. El VPS guarda el original en inglés y la traducción.
+     - Los modelos descartados se pueden borrar de `Traductores`: solo hace falta el 30B-A3B.
    - Descartados:
      - TranslateGemma 4B: correcto pero formal, añade cosas («Por favor»).
      - Hy-MT2 1.8B y 7B: más errores; el 1.8B traduce también el contexto.
