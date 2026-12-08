@@ -46,10 +46,8 @@ def _revision_html(rev: dict) -> str:
     for k, v in rev.get("comprobaciones", {}).items():
         clase = "bien" if v.get("ok") else "mal"
         filas.append(f"<li class='{clase}'>{e(k)}: {'ok' if v.get('ok') else e(v.get('problema', ''))}</li>")
-    extra = ""
-    if rev.get("pasos_a_rehacer"):
-        extra = f"<p>Rehacer: {e(', '.join(rev['pasos_a_rehacer']))}. {e(rev.get('instrucciones', ''))}</p>"
-    return "<ul>" + "".join(filas) + "</ul>" + extra
+    notas = f"<p class='suave'>Notas para el Director:</p>{lista(rev['notas'])}" if rev.get("notas") else ""
+    return "<ul>" + "".join(filas) + "</ul>" + notas
 
 
 def html(partidas: list[tuple[int, dict]]) -> str:
@@ -65,29 +63,26 @@ def html(partidas: list[tuple[int, dict]]) -> str:
         senales = [s for ll in med["llamadas"] for s in ll["filtro"]]
         filtros += bool(senales)
         total_seg += med["segundos"]
-        rev = p["revisiones"][0] if p["revisiones"] else {}
+        rev = p.get("revision") or {}
         fallos = [k for k, v in rev.get("comprobaciones", {}).items() if not v.get("ok")]
-        fallos2 = []
-        if len(p["revisiones"]) > 1:
-            fallos2 = [k for k, v in p["revisiones"][1].get("comprobaciones", {}).items() if not v.get("ok")]
         tokens = sum(ll["tokens_salida"] for ll in med["llamadas"])
         filas.append(
             f"<tr><td class='num'>{n}</td><td><a href='#b{n}'>{e(b['titulo'])}</a></td>"
             f"<td>{e(b['personaje']['nombre'])}</td><td>{e(b['semilla']['lugar'])}</td>"
             f"<td class='num'>{med['segundos']:.0f}</td><td class='num'>{tokens}</td>"
-            f"<td>{e(', '.join(fallos) or 'ok')}{(' → ' + e(', '.join(fallos2) or 'ok')) if p['rehechos'] else ''}</td>"
+            f"<td>{e(', '.join(fallos) or 'ok')}</td><td class='num'>{len(rev.get('notas', []))}</td>"
             f"<td class='{'mal' if senales else 'suave'}'>{e('; '.join(senales) or '—')}</td></tr>")
     repetidos = ", ".join(f"{k} ×{v}" for k, v in nombres.most_common() if v > 1) or "ninguno"
     palabras = ", ".join(f"{k} ×{v}" for k, v in titulos.most_common(8) if v > 1) or "ninguna"
     n_p = len(partidas)
     resumen = (
         f"<h1>Anyone — {n_p} biblias de prueba</h1>"
-        f"<p class='sub'>Fase 0. Bonsai 2.5 27B por la entrada compartida de Llama-Swap, con turno de GPU Swap. "
+        f"<p class='sub'>Bonsai 2.5 27B por la entrada compartida de Llama-Swap, con turno de GPU Swap. "
         f"Tiempo medio por biblia (con revisión y primer mensaje): {total_seg / max(1, n_p):.0f} s. "
         f"Con señales de filtro: {filtros}. Nombres repetidos: {e(repetidos)}. Palabras repetidas en títulos: "
         f"{e(palabras)}.</p>"
         "<table><tr><th>#</th><th>Título</th><th>Personaje</th><th>Lugar (semilla)</th><th class='num'>s</th>"
-        "<th class='num'>tokens</th><th>Revisión</th><th>Filtro</th></tr>" + "".join(filas) + "</table>")
+        "<th class='num'>tokens</th><th>Revisión</th><th class='num'>notas</th><th>Filtro</th></tr>" + "".join(filas) + "</table>")
 
     bloques = []
     for n, p in partidas:
@@ -130,8 +125,7 @@ Inventario: {e(', '.join(est['inventario']))}<br>Objetivo del tramo: {e(est['obj
 <h3>Semillas</h3>{lista(s['texto'] for s in mem['semillas'])}
 </div>
 <div class='caja'>
-<h3>Revisión del Director</h3>{''.join(_revision_html(r) for r in p['revisiones'])}
-{f"<p class='suave'>Pasos rehechos: {e(', '.join(p['rehechos']))}</p>" if p['rehechos'] else ''}
+<h3>Revisión del Director</h3>{_revision_html(p.get('revision') or {})}
 <h3>Primer mensaje</h3>{chat(p['conversacion'], pe['nombre'])}
 {f"<p class='suave'>Opciones: {e(' | '.join(r1.get('opciones', [])))}</p>" if r1.get('opciones') else ''}
 </div>""")
@@ -159,7 +153,7 @@ def main():
             archivo.write_text(json.dumps(p, ensure_ascii=False, indent=1), encoding="utf-8")
             med = p["medidas"]
             print(f"   {p['biblia']['titulo']} — {p['biblia']['personaje']['nombre']} — {med['segundos']:.0f} s, "
-                  f"rehechos {p['rehechos'] or '-'}", flush=True)
+                  f"notas {len((p.get('revision') or {}).get('notas', []))}", flush=True)
     partidas = sorted((int(f.stem), json.loads(f.read_text(encoding="utf-8"))) for f in carpeta.glob("*.json"))
     salida = DATOS / f"{args.carpeta}.html"
     salida.write_text(html(partidas), encoding="utf-8")

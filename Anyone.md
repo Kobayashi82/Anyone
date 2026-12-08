@@ -393,6 +393,7 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
 - **La GPU la reparte GPU Swap** (proyecto aparte, `E:\ProjectAI\GPU Swap`): el worker pide turno (interactiva si el personaje está en el comunicador, fondo para el resto), y GPU Swap decide si el PC está en uso, carga/descarga modelos y muestra el aviso de 10 s. Anyone no detecta nada por su cuenta.
 - **JSON con `response_format` + esquema** de llama-server: la salida siempre es válida, sin reparaciones.
 - **El aviso de 10 s** solo aparece en la primera generación tras un rato sin actividad; en mitad de una conversación, o sin nadie delante del PC, se genera sin aviso.
+- **El jugador escribe en el idioma que quiera; el personaje contesta siempre en el de la partida.** El código lo comprueba (`comun/idioma.py`, por palabras frecuentes). Si el personaje responde en otro idioma, repite la llamada con un recordatorio, hasta 2 veces. Probado con un jugador simulado que escribe siempre en español: hizo falta repetir 4 de 20 turnos, y los 53 mensajes del personaje salieron en inglés.
 - **Multiusuario preparado desde el principio** (`usuario_id` en todo), pero se abre a otros en la fase 7.
 
 ## Fases de desarrollo
@@ -417,7 +418,7 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
   - Que el título no salga del comunicador: 5 de 7 eran «Static» o «Signal». Aún se repite «Line» (4 de 20).
 - Con razonamiento en todos los pasos: ~330 s por biblia, porque cada paso agota los 2048 tokens de razonamiento, y sin mejora clara. Por eso los pasos van sin él.
 - Plazos que no encajaban con días de juego (una batería de 14 h en una partida de 7-12 días): resuelto con una regla para el Director y la duración en el contexto.
-- La autorrevisión **no aprueba ninguna**, ni a la primera ni después de rehacer. Sobre todo marca «creíble» (18/20) y «coherente» (16/20). Encuentra fallos reales, pero rehacer no los cierra. Pendiente decidir qué hacer con ella (ver Decisiones pendientes).
+- La autorrevisión **no aprueba ninguna**, ni a la primera ni después de rehacer. Sobre todo marca «creíble» (18/20) y «coherente» (16/20). Encuentra fallos reales, pero rehacer no los cierra. **Decidido:** se quita el paso de rehacer, y la revisión deja hasta 6 notas para el Director (`biblia.notas_revision`), que las aplica durante la partida (qué versión de un dato contradictorio vale, qué número corregir…). Con 3 biblias de prueba: ~76 s cada una en vez de ~124 s, y 6 notas útiles en cada una.
 - Primer mensaje: suele empezar en mitad de la acción. 1 de 20 salió en español (un personaje griego).
 
 **Voz (3 conversaciones de 36 mensajes del jugador):**
@@ -487,8 +488,6 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
 
 ## Decisiones pendientes
 
-- Autorrevisión de la biblia: nunca aprueba y rehacer no lo arregla (la mitad del tiempo de cada biblia). Opciones: quitar el paso de rehacer y quedarse con la revisión como notas para el Director, o hacer la revisión menos exigente y que solo rehaga ante contradicciones.
-- Comprobar el idioma de lo que escribe el Personaje en el código (1 de 20 primeros mensajes salió en español) y repetir la llamada si no es el de la partida.
 - Nombre definitivo (provisional: Anyone).
 - Qué hacer si el jugador no contesta durante días (¿el personaje insiste, actúa solo, se rinde?).
 - ¿Velocidad del tiempo configurable por partida (tiempo real vs. acelerado)?

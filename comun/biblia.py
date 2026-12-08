@@ -1,5 +1,6 @@
 """Generación de la biblia por pasos: premisa → mundo → personaje → canal → situación, autorrevisión del Director
-(y, si falla algo, se rehacen esos pasos una vez) y primer mensaje del Personaje.
+y primer mensaje del Personaje. La revisión no rehace nada (en la fase 0 rehacer no arreglaba lo que señalaba): sus
+notas se guardan en la biblia para que el Director las tenga en cuenta durante la partida.
 
 `llm(mensajes, esquema, pensar=..., nombre=...)` devuelve un objeto con `.datos` (dict); en el PC es pc.llm.Bonsai.
 """
@@ -53,21 +54,11 @@ def generar(llm: Callable, semilla: Semilla, brief: Brief, idioma: str = "en", *
     for paso in esquemas.PASOS:
         partes[paso] = _paso(llm, paso, semilla, brief, partes, idioma, pensar=pensar_pasos)
 
-    revisiones = []
-    rehechos: list[str] = []
-    if revisar:
-        rev = _revisar(llm, semilla, brief, partes, idioma)
-        revisiones.append(rev)
-        if rev.get("pasos_a_rehacer"):
-            rehechos = [p for p in esquemas.PASOS if p in rev["pasos_a_rehacer"]]
-            for paso in rehechos:
-                partes[paso] = _paso(llm, paso, semilla, brief, partes, idioma, rev.get("instrucciones", ""),
-                                     pensar=pensar_pasos)
-            revisiones.append(_revisar(llm, semilla, brief, partes, idioma))
+    revision = _revisar(llm, semilla, brief, partes, idioma) if revisar else None
 
     biblia, estado, memoria = montar(semilla, brief, partes)
-    partida = {"biblia": biblia, "estado": estado, "memoria": memoria, "revisiones": revisiones,
-               "rehechos": rehechos, "conversacion": []}
+    biblia["notas_revision"] = revision["notas"] if revision else []
+    partida = {"biblia": biblia, "estado": estado, "memoria": memoria, "revision": revision, "conversacion": []}
     if primer_mensaje:
         suceso = prompts.textos(idioma)["primer_mensaje"]
         r = personaje.turno(llm, partida, suceso, idioma)
@@ -75,11 +66,8 @@ def generar(llm: Callable, semilla: Semilla, brief: Brief, idioma: str = "en", *
     return partida
 
 
-def _paso(llm, paso, semilla, brief, partes, idioma, instrucciones: str = "", *, pensar: bool = True) -> dict:
-    # al rehacer, la versión anterior del paso va en el contexto (junto a las notas de la revisión)
+def _paso(llm, paso, semilla, brief, partes, idioma, *, pensar: bool = False) -> dict:
     usuario = prompts.rellenar(idioma, f"biblia_{paso}", contexto=_contexto(semilla, brief, partes, idioma))
-    if instrucciones:
-        usuario += "\n" + prompts.rellenar(idioma, "biblia_rehacer", instrucciones=instrucciones)
     return llm(_director(idioma, usuario), ESQUEMA_PASO[paso], pensar=pensar, nombre=paso).datos
 
 

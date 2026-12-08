@@ -7,8 +7,10 @@ Una partida es un dict con biblia, estado, memoria y conversacion ([{autor: pers
 from __future__ import annotations
 
 from comun import esquemas, prompts
+from comun import idioma as idioma_mod
 
 MENSAJES_EN_CONTEXTO = 60
+REINTENTOS_IDIOMA = 2  # si sigue en otro idioma, se queda la última respuesta (y se nota en r.otro_idioma)
 
 
 def _lista(cosas: list[str], ninguna: str) -> str:
@@ -62,7 +64,18 @@ def turno(llm, partida: dict, suceso: str, idioma: str = "en"):
     """Pide un turno al Personaje y lo aplica a la partida. Devuelve el resultado del llm."""
     e = partida["estado"]
     esquema = esquemas.respuesta_personaje(list(e["recursos"]), e["inventario"])
-    r = llm(mensajes_turno(partida, suceso, idioma), esquema, pensar=False, nombre="personaje", max_tokens=1500)
+    mensajes = mensajes_turno(partida, suceso, idioma)
+    otro_idioma = 0
+    while True:
+        r = llm(mensajes, esquema, pensar=False, nombre="personaje", max_tokens=1500)
+        texto = " ".join(m["texto"] for m in (r.datos or {}).get("mensajes", []))
+        if not idioma_mod.es_otro(texto, idioma) or otro_idioma >= REINTENTOS_IDIOMA:
+            break
+        otro_idioma += 1
+        if otro_idioma == 1:  # se le recuerda una vez; el resto de intentos, igual
+            mensajes = mensajes[:-1] + [{"role": "user", "content": mensajes[-1]["content"] + "\n\n"
+                                         + prompts.textos(idioma)["recordatorio_idioma"]}]
+    r.otro_idioma = otro_idioma
     r.avisos = aplicar(partida, r.datos) if r.datos else ["respuesta vacía"]
     return r
 

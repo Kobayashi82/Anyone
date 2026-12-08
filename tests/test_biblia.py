@@ -29,17 +29,13 @@ def test_generar_por_pasos():
     assert p["biblia"]["secretos"][0]["vago"] not in texto_personaje.replace(p["biblia"]["personaje"]["nombre"], "")
 
 
-def test_revision_rehace_pasos():
-    rev_mal = {"comprobaciones": {}, "pasos_a_rehacer": ["situacion", "canal"], "instrucciones": "more battery limits"}
-    llm = LLMFalso({"revision": [rev_mal]})
+def test_revision_deja_notas_sin_rehacer():
+    rev = {"comprobaciones": {}, "notas": ["the battery lasts 4 days, not 14 hours"]}
+    llm = LLMFalso({"revision": [rev]})
     s, b = _semilla_brief()
     p = biblia.generar(llm, s, b, primer_mensaje=False)
-    nombres = [c.nombre for c in llm.llamadas]
-    assert nombres == esquemas.PASOS + ["revision", "canal", "situacion", "revision"]
-    assert p["rehechos"] == ["canal", "situacion"]
-    assert "more battery limits" in llm.llamadas[6]["mensajes"][1]["content"] if isinstance(llm.llamadas[6], dict) \
-        else "more battery limits" in llm.llamadas[6].mensajes[1]["content"]
-    assert len(p["revisiones"]) == 2
+    assert [c.nombre for c in llm.llamadas] == esquemas.PASOS + ["revision"]
+    assert p["biblia"]["notas_revision"] == ["the battery lasts 4 days, not 14 hours"]
 
 
 def test_sin_muerte_si_no_puede_morir():

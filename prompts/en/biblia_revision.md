@@ -11,4 +11,4 @@ Check the bible above. Only fail a point for a real problem that would break the
 - personaje_vivo: the character has a distinct voice and is not a stock type.
 - respeta_brief: it respects the player's brief (an empty brief always passes).
 
-If something fails, list in pasos_a_rehacer the fewest steps that must be rewritten to fix it (premisa, mundo, personaje, canal, situacion) and write in instrucciones exactly what to change, briefly. If everything passes, leave both empty.
+The bible will not be rewritten. Instead, in notas, write up to 6 short instructions for yourself as Director, to apply while the story is played: how to resolve each problem (which version of a contradicting fact is true, which number to correct, what to keep in mind). Leave notas empty if everything passes.

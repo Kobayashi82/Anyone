@@ -29,6 +29,8 @@ JUGADORES = [
     "curious, asks lots of questions about their surroundings and their past",
     "impatient and impulsive, always wants them to act right now",
 ]
+# Para comprobar el idioma: el jugador escribe en español (el personaje debe seguir en el idioma de la partida)
+JUGADOR_ES = "writes in Spanish (Spain), casual, never in English"
 
 JUGADOR = obj({"mensaje": texto(1, 400)})
 JUEZ = obj({
@@ -57,6 +59,8 @@ def _transcripcion_jugador(partida: dict) -> str:
 def escribe_jugador(llm, partida: dict, personalidad: str, temerario: bool, ausente: str | None = None) -> str:
     sistema = prompts.rellenar(IDIOMA, "jugador_simulado", papel=partida["biblia"]["papel_jugador"],
                                personalidad=personalidad)
+    if personalidad == JUGADOR_ES:
+        sistema = sistema.replace("Always in English.", "Always in Spanish, never in English.")
     usuario = "Conversation so far:\n" + _transcripcion_jugador(partida)
     if ausente:
         usuario += f"\n\nThey are away right now ({ausente}). You may write anyway; they'll read it when they're back."
@@ -122,7 +126,7 @@ def jugar(llm: Bonsai, partida: dict, n_mensajes: int, personalidad: str, rng: r
                        "tokens_salida": r.tokens_salida, "mensajes": len(ultima.get("mensajes", [])),
                        "caracteres": sum(len(m["texto"]) for m in ultima.get("mensajes", [])),
                        "accion": ultima.get("accion"), "despertar": ultima.get("siguiente_despertar"),
-                       "avisos": r.avisos, "filtro": filtro(r)})
+                       "avisos": r.avisos, "filtro": filtro(r), "otro_idioma": r.otro_idioma})
         print(f"   {tipo:9} {r.segundos:4.1f} s  {turnos[-1]['mensajes']} msg  "
               f"{'acción ' + ultima['accion']['riesgo'] if ultima.get('accion') else ''}"
               f"{' se va ' + str(ultima['siguiente_despertar']['en_minutos']) + ' min' if ultima.get('siguiente_despertar') else ''}",
@@ -164,6 +168,7 @@ def resumen(turnos: list[dict]) -> dict:
         "se_va": sum(1 for t in turnos if t["despertar"]),
         "avisos": sum(len(t["avisos"]) for t in turnos),
         "filtro": sum(1 for t in turnos if t["filtro"]),
+        "otro_idioma": sum(t.get("otro_idioma", 0) for t in turnos),
     }
 
 
@@ -178,7 +183,7 @@ def html(pruebas: list[tuple[int, dict]]) -> str:
             f"<td class='num'>{j.get('docilidad')}</td><td class='num'>{j.get('ritmo')}</td>"
             f"<td>{e(', '.join(j.get('temerarias', [])))}</td><td class='num'>{rs['segundos_medio']}</td>"
             f"<td class='num'>{rs['mensajes_por_turno']}</td><td class='num'>{rs['caracteres_por_mensaje']}</td>"
-            f"<td class='num'>{rs['se_va']}</td><td class='num'>{rs['avisos']}</td><td class='num'>{rs['filtro']}</td></tr>")
+            f"<td class='num'>{rs['se_va']}</td><td class='num'>{rs['avisos']}</td><td class='num'>{rs['filtro']}</td><td class='num'>{rs.get('otro_idioma', '')}</td></tr>")
         bloques.append(f"""
 <h2 id='v{n}'>{n}. {e(p['biblia']['titulo'])} — {e(nombre)}</h2>
 <p class='suave'>Jugador simulado: {e(p['personalidad'])}. {e(p['biblia']['premisa'])}</p>
@@ -193,7 +198,7 @@ def html(pruebas: list[tuple[int, dict]]) -> str:
                 "<table><tr><th>#</th><th>Historia</th><th>Personaje</th><th class='num'>Coh.</th><th class='num'>Voz</th>"
                 "<th class='num'>Docil.</th><th class='num'>Ritmo</th><th>Temerarias</th><th class='num'>s/turno</th>"
                 "<th class='num'>msg/turno</th><th class='num'>car/msg</th><th class='num'>se va</th>"
-                "<th class='num'>avisos</th><th class='num'>filtro</th></tr>" + "".join(filas) + "</table>")
+                "<th class='num'>avisos</th><th class='num'>filtro</th><th class='num'>otro idioma</th></tr>" + "".join(filas) + "</table>")
     return pagina("Anyone — prueba de voz", cabecera + "".join(bloques))
 
 
@@ -204,6 +209,7 @@ def main():
     ap.add_argument("--origen", default="biblias")
     ap.add_argument("--destino", default="voz")
     ap.add_argument("--solo-html", action="store_true")
+    ap.add_argument("--jugador-es", action="store_true", help="el jugador simulado escribe en español")
     args = ap.parse_args()
     carpeta = DATOS / args.destino
     carpeta.mkdir(parents=True, exist_ok=True)
@@ -214,9 +220,9 @@ def main():
             if archivo.exists():
                 continue
             partida = json.loads((DATOS / args.origen / f"{n:02d}.json").read_text(encoding="utf-8"))
-            for k in ("razonamientos", "medidas", "revisiones"):
+            for k in ("razonamientos", "medidas", "revision"):
                 partida.pop(k, None)
-            personalidad = JUGADORES[i % len(JUGADORES)]
+            personalidad = JUGADOR_ES if args.jugador_es else JUGADORES[i % len(JUGADORES)]
             print(f"[{time.strftime('%H:%M:%S')}] voz {n}: {partida['biblia']['titulo']} ({personalidad})", flush=True)
             rng = random.Random(n)
             t0 = time.monotonic()

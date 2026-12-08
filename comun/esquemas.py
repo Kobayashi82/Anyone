@@ -105,8 +105,7 @@ PASOS = ["premisa", "mundo", "personaje", "canal", "situacion"]
 REVISION = obj({
     "comprobaciones": obj({p: obj({"ok": {"type": "boolean"}, "problema": texto(0, 900)})
                            for p in PREGUNTAS_REVISION}),
-    "pasos_a_rehacer": lista({"type": "string", "enum": PASOS}, 0, 3),
-    "instrucciones": texto(0, 2400),
+    "notas": lista(texto(10, 600), 0, 6),
 })
 
 # --- Personaje ----------------------------------------------------------------------------------------------------
