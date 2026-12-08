@@ -52,4 +52,4 @@ dos, y ninguna partida se parece a otra.
 
 ## Estado
 
-En desarrollo. El diseño completo está en [Anyone.md](Anyone.md).
+En desarrollo. Hecha la fase 0 (prueba de generación: biblias y voz del personaje con Bonsai). El diseño completo y el plan están en [Anyone.md](Anyone.md).

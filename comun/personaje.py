@@ -1,0 +1,159 @@
+"""El Personaje: qué ve (nunca los secretos ni las notas del Director), cómo se le pide un turno y cómo aplica el
+código los cambios que propone.
+
+Una partida es un dict con biblia, estado, memoria y conversacion ([{autor: personaje|jugador|sistema, texto, hora}]).
+"""
+
+from __future__ import annotations
+
+from comun import esquemas, prompts
+
+MENSAJES_EN_CONTEXTO = 60
+
+
+def _lista(cosas: list[str], ninguna: str) -> str:
+    return "\n".join(f"- {c}" for c in cosas) if cosas else ninguna
+
+
+def ficha(biblia: dict, idioma: str = "en") -> str:
+    p = biblia["personaje"]
+    return prompts.t(prompts.textos(idioma)["ficha"], nombre=p["nombre"], edad=p["edad"], oficio=p["oficio"],
+                     origen=p["origen"], rasgo=p["rasgo"], defecto=p["defecto"], trasfondo=p["trasfondo"],
+                     sabe=_lista(p["sabe"], "-"))
+
+
+def mensajes_turno(partida: dict, suceso: str, idioma: str = "en") -> list[dict]:
+    b, e, m = partida["biblia"], partida["estado"], partida["memoria"]
+    tx = prompts.textos(idioma)
+    p = b["personaje"]
+    canal = b["canal"]
+    sistema = prompts.rellenar(
+        idioma, "personaje", nombre=p["nombre"],
+        canal=f"{canal['tipo']} ({canal['donde_funciona']}; " + "; ".join(canal["limitaciones"]) + ")",
+        ficha=ficha(b, idioma), voz=p["voz"], ejemplos=_lista(p["ejemplos_voz"], "-"))
+    usuario = prompts.rellenar(
+        idioma, "personaje_turno", nombre=p["nombre"],
+        hora=e["hora_mundo"], ubicacion=e["ubicacion"], actividad=e["actividad"], salud=e["salud"],
+        heridas=", ".join(f"{h['tipo']} ({h['efecto']})" for h in e["heridas"]) or tx["ninguna"],
+        recursos=", ".join(f"{k}: {_num(v['cantidad'])} {v['unidad']}" for k, v in e["recursos"].items())
+        or tx["ninguna"],
+        inventario=", ".join(e["inventario"]) or tx["ninguna"],
+        objetivo=e["objetivo_tramo"],
+        minutos_comunicador=e.get("minutos_en_comunicador", 0),
+        hechos=_lista(m["hechos"], tx["ninguna"]),
+        reglas=_lista(b["reglas_mundo"], "-"),
+        papel=b["papel_jugador"],
+        conversacion=conversacion(partida, idioma),
+        suceso=suceso)
+    return [{"role": "system", "content": sistema}, {"role": "user", "content": usuario}]
+
+
+def conversacion(partida: dict, idioma: str = "en", ultimos: int = MENSAJES_EN_CONTEXTO) -> str:
+    tx = prompts.textos(idioma)
+    nombre = partida["biblia"]["personaje"]["nombre"].split()[0]
+    lineas = []
+    for msg in [m for m in partida["conversacion"] if m["autor"] != "sistema"][-ultimos:]:
+        quien = {"personaje": nombre, "jugador": tx["jugador_nombre"]}.get(msg["autor"], tx["sistema_nombre"])
+        lineas.append(f"[{msg['hora']}] {quien}: {msg['texto']}")
+    return "\n".join(lineas) or tx["sin_conversacion"]
+
+
+def turno(llm, partida: dict, suceso: str, idioma: str = "en"):
+    """Pide un turno al Personaje y lo aplica a la partida. Devuelve el resultado del llm."""
+    e = partida["estado"]
+    esquema = esquemas.respuesta_personaje(list(e["recursos"]), e["inventario"])
+    r = llm(mensajes_turno(partida, suceso, idioma), esquema, pensar=False, nombre="personaje", max_tokens=1500)
+    r.avisos = aplicar(partida, r.datos) if r.datos else ["respuesta vacía"]
+    return r
+
+
+def _num(x: float) -> str:
+    return str(int(x)) if float(x).is_integer() else f"{x:g}"
+
+
+def _sumar_minutos(hora: str, minutos: int) -> tuple[str, int]:
+    """Devuelve la nueva hora y cuántos días han pasado."""
+    h, m = (int(x) for x in hora.split(":"))
+    total = h * 60 + m + minutos
+    return f"{total // 60 % 24:02d}:{total % 60:02d}", total // 1440
+
+
+def avanzar(partida: dict, minutos: int):
+    e = partida["estado"]
+    e["hora_mundo"], dias = _sumar_minutos(e["hora_mundo"], minutos)
+    e["dia_partida"] += dias
+    if e.get("en_comunicador"):
+        e["minutos_en_comunicador"] = e.get("minutos_en_comunicador", 0) + minutos
+
+
+def aplicar(partida: dict, r: dict) -> list[str]:
+    """Aplica la respuesta del Personaje. El código valida: devuelve los avisos de lo que no se aplicó."""
+    e, m = partida["estado"], partida["memoria"]
+    avisos = []
+    hora = e["hora_mundo"]
+    segundos = 0
+    for msg in r.get("mensajes", []):
+        segundos += msg.get("retraso_seg", 0)
+        partida["conversacion"].append({"autor": "personaje", "texto": msg["texto"],
+                                        "hora": _sumar_minutos(hora, segundos // 60)[0]})
+    if segundos >= 60:
+        avanzar(partida, segundos // 60)
+
+    c = r.get("cambios_estado") or {}
+    for k in ("ubicacion", "actividad"):
+        if c.get(k):
+            e[k] = c[k]
+    if "salud_cambio" in c:
+        e["salud"] = max(0, min(100, e["salud"] + c["salud_cambio"]))
+    for h in c.get("heridas_nuevas", []):
+        e["heridas"].append(dict(h, desde_dia=e["dia_partida"]))
+    for rc in c.get("recursos_cambio", []):
+        recurso = _buscar(e["recursos"], rc["nombre"])
+        if recurso is None:
+            avisos.append(f"recurso desconocido: {rc['nombre']}")
+            continue
+        nuevo = e["recursos"][recurso]["cantidad"] + rc["cambio"]
+        if nuevo < 0:
+            avisos.append(f"{recurso}: no hay tanto ({e['recursos'][recurso]['cantidad']} {rc['cambio']:+g})")
+            nuevo = 0
+        e["recursos"][recurso]["cantidad"] = nuevo
+    for rn in c.get("recursos_nuevos", []):
+        if _buscar(e["recursos"], rn["nombre"]) is None:
+            e["recursos"][rn["nombre"]] = {"cantidad": rn["cantidad"], "unidad": rn["unidad"]}
+    for cosa in c.get("inventario_menos", []):
+        i = _indice(e["inventario"], cosa)
+        if i is None:
+            avisos.append(f"no tiene: {cosa}")
+        else:
+            e["inventario"].pop(i)
+    e["inventario"].extend(c.get("inventario_mas", []))
+
+    for hecho in r.get("hechos_nuevos", []):
+        if hecho not in m["hechos"]:
+            m["hechos"].append(hecho)
+    e["en_comunicador"] = r.get("siguiente_despertar") is None
+    if not e["en_comunicador"]:
+        e["minutos_en_comunicador"] = 0
+    return avisos
+
+
+def _normal(x: str) -> str:
+    return " ".join(x.lower().replace("_", " ").split())
+
+
+def _buscar(recursos: dict, nombre: str) -> str | None:
+    n = _normal(nombre)
+    for k in recursos:
+        kn = _normal(k)
+        if kn == n or n in kn or kn in n:
+            return k
+    return None
+
+
+def _indice(inventario: list[str], cosa: str) -> int | None:
+    c = _normal(cosa)
+    for i, x in enumerate(inventario):
+        xn = _normal(x)
+        if xn == c or c in xn or xn in c:
+            return i
+    return None

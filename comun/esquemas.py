@@ -1,0 +1,140 @@
+"""Esquemas JSON de lo que devuelve el modelo (llama-server los aplica con response_format: la salida siempre los
+cumple). Las claves van en español y no dependen del idioma de la partida; los valores, en el idioma de la partida."""
+
+from __future__ import annotations
+
+
+def texto(min_len: int = 1, max_len: int | None = None) -> dict:
+    d = {"type": "string", "minLength": min_len}
+    if max_len:
+        d["maxLength"] = max_len
+    return d
+
+
+def lista(items: dict, minimo: int = 0, maximo: int | None = None) -> dict:
+    d = {"type": "array", "items": items, "minItems": minimo}
+    if maximo is not None:
+        d["maxItems"] = maximo
+    return d
+
+
+def entero(minimo: int, maximo: int) -> dict:
+    return {"type": "integer", "minimum": minimo, "maximum": maximo}
+
+
+def obj(propiedades: dict, opcionales: tuple[str, ...] = ()) -> dict:
+    return {"type": "object", "properties": propiedades,
+            "required": [k for k in propiedades if k not in opcionales], "additionalProperties": False}
+
+
+def o_nulo(esquema: dict) -> dict:
+    return {"anyOf": [esquema, {"type": "null"}]}
+
+
+TIPOS_FINAL = ["rescate", "salvarse_solo", "muerte", "final_abierto", "agridulce"]
+RIESGOS = ["bajo", "medio", "alto"]
+
+# --- Biblia, por pasos -------------------------------------------------------------------------------------------
+
+PREMISA = obj({
+    "titulo": texto(2, 120),
+    "premisa": texto(80, 2700),
+    "objetivo_final": texto(5, 600),
+})
+
+MUNDO = obj({
+    "reglas_mundo": lista(texto(5, 660), 3, 6),
+    "lugares": lista(obj({"nombre": texto(2, 120), "descripcion": texto(10, 900),
+                          "descripcion_visual": texto(10, 900)}), 2, 5),
+    "secretos": lista(texto(5, 600), 1, 2),
+    "tipos_final": lista({"type": "string", "enum": TIPOS_FINAL}, 2, 4),
+})
+
+PERSONAJE = obj({
+    "nombre": texto(2, 120),
+    "oficio": texto(2, 160),
+    "edad": entero(10, 95),
+    "origen": texto(2, 160),
+    "rasgo": texto(2, 160),
+    "defecto": texto(2, 160),
+    "trasfondo": texto(40, 1800),
+    "voz": texto(20, 1200),
+    "ejemplos_voz": lista(texto(2, 600), 3, 5),
+    "descripcion_visual": texto(20, 1200),
+    "sabe": lista(texto(5, 600), 2, 6),
+})
+
+CANAL = obj({
+    "canal": obj({
+        "tipo": texto(5, 450),
+        "donde_funciona": texto(5, 600),
+        "limitaciones": lista(texto(5, 480), 2, 4),
+    }),
+    "papel_jugador": texto(10, 900),
+    "como_contacto": texto(10, 1200),
+})
+
+SITUACION = obj({
+    "hora_mundo": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"},
+    "ubicacion": texto(2, 160),
+    "en_comunicador": {"type": "boolean"},
+    "actividad": texto(2, 360),
+    "salud": entero(10, 100),
+    "heridas": lista(obj({"tipo": texto(3, 160), "efecto": texto(3, 480)}), 0, 3),
+    "recursos": lista(obj({"nombre": texto(2, 120), "cantidad": {"type": "number", "minimum": 0},
+                           "unidad": texto(1, 120)}), 1, 6),
+    "inventario": lista(texto(2, 120), 1, 10),
+    "objetivo_tramo": texto(5, 600),
+    "hechos": lista(texto(5, 600), 3, 8),
+    "hilos_abiertos": lista(texto(5, 600), 1, 3),
+    "semillas": lista(texto(5, 600), 1, 3),
+    "tension": entero(0, 5),
+})
+
+PREGUNTAS_REVISION = [
+    "objetivo_claro",       # ¿El objetivo final es claro y concreto?
+    "no_en_dos_dias",       # ¿Es imposible resolverlo en uno o dos días sin trabajo?
+    "canal_limitado",       # ¿El comunicador tiene limitaciones que dan juego?
+    "creible",              # ¿Todo es creíble según las reglas del mundo y el nivel de realismo?
+    "coherente",            # ¿Las partes encajan entre sí (personaje, lugar, canal, situación)?
+    "personaje_vivo",       # ¿El personaje tiene voz propia y no es un tópico?
+    "respeta_brief",        # ¿Respeta el brief del jugador?
+]
+PASOS = ["premisa", "mundo", "personaje", "canal", "situacion"]
+
+REVISION = obj({
+    "comprobaciones": obj({p: obj({"ok": {"type": "boolean"}, "problema": texto(0, 900)})
+                           for p in PREGUNTAS_REVISION}),
+    "pasos_a_rehacer": lista({"type": "string", "enum": PASOS}, 0, 3),
+    "instrucciones": texto(0, 2400),
+})
+
+# --- Personaje ----------------------------------------------------------------------------------------------------
+
+def _nombre(nombres: list[str]) -> dict:
+    return {"type": "string", "enum": list(nombres)} if nombres else texto(2, 120)
+
+
+def respuesta_personaje(recursos: list[str], inventario: list[str]) -> dict:
+    """El esquema de cada turno lleva los nombres exactos de los recursos y del inventario: así los cambios siempre
+    se pueden aplicar (sin esto el modelo escribe «phone_battery» o «bateria» en vez de «phone battery»)."""
+    return obj({
+        "mensajes": lista(obj({"texto": texto(1, 1800), "retraso_seg": entero(0, 600)}), 1, 6),
+        "opciones": lista(texto(1, 120), 0, 3),
+        "accion": o_nulo(obj({"descripcion": texto(5, 600), "riesgo": {"type": "string", "enum": RIESGOS}})),
+        "cambios_estado": obj({
+            "ubicacion": texto(2, 160),
+            "actividad": texto(2, 360),
+            "salud_cambio": entero(-40, 20),
+            "heridas_nuevas": lista(obj({"tipo": texto(3, 160), "efecto": texto(3, 480)}), 0, 2),
+            "recursos_cambio": lista(obj({"nombre": _nombre(recursos), "cambio": {"type": "number"}}), 0, 4),
+            "recursos_nuevos": lista(obj({"nombre": texto(2, 60), "cantidad": {"type": "number", "minimum": 0},
+                                          "unidad": texto(1, 40)}), 0, 2),
+            "inventario_mas": lista(texto(2, 120), 0, 4),
+            "inventario_menos": lista(_nombre(inventario), 0, 4),
+        }, opcionales=("ubicacion", "actividad", "salud_cambio", "heridas_nuevas", "recursos_cambio",
+                       "recursos_nuevos", "inventario_mas", "inventario_menos")),
+        "hechos_nuevos": lista(texto(5, 600), 0, 3),
+        "siguiente_despertar": o_nulo(obj({"en_minutos": entero(5, 1440), "motivo": texto(3, 480),
+                                           "mensaje_respaldo": texto(3, 1200)})),
+    })

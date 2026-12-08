@@ -1,0 +1,39 @@
+{
+  "primer_mensaje": "The communicator just started working and for the first time you have a chance to reach someone. This is your very first message: 1-3 short messages. Start in the middle of what is happening to you. Don't introduce yourself: no name, no job, no summary of your situation. You don't know yet if anyone is listening.",
+  "jugador": "They wrote:\n$mensajes",
+  "vuelta": "You are back at the communicator after $minutos minutes ($motivo).\n$pendientes",
+  "vuelta_sin_mensajes": "Nobody wrote while you were away.",
+  "vuelta_con_mensajes": "While you were away they wrote (you read it now):\n$mensajes",
+  "dados": "Result of what you tried ($accion): $resultado.",
+  "dados_exito": "it worked",
+  "dados_parcial": "it partly worked, with a cost or complication you decide (consistent with the risk)",
+  "dados_fallo": "it went wrong; decide how, consistent with the risk and the situation",
+  "sin_conversacion": "(nothing yet)",
+  "ninguna": "none",
+  "jugador_nombre": "Them",
+  "sistema_nombre": "[game]",
+  "semilla": {
+    "lugar": "Place",
+    "causa": "What happened",
+    "realismo": "Realism",
+    "oficio": "Character's job",
+    "edad": "Age",
+    "origen": "Origin",
+    "rasgo": "Trait",
+    "defecto": "Flaw",
+    "complicacion": "Complication",
+    "canal": "Communicator",
+    "papel_jugador": "The player is"
+  },
+  "brief": {
+    "texto": "Wishes",
+    "vacio": "(none: surprise me)",
+    "tono": "Tone",
+    "puede_morir": "The character can die",
+    "si": "yes",
+    "no": "no",
+    "duracion": "Length of the story",
+    "dias": "$min to $max days of real time"
+  },
+  "ficha": "$nombre, $edad, $oficio, from $origen.\nTrait: $rasgo. Flaw: $defecto.\n$trasfondo\nWhat you know about your situation:\n$sabe"
+}

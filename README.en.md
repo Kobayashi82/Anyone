@@ -52,4 +52,4 @@ decide, and no two games are alike.
 
 ## Status
 
-In development. The full design (in Spanish) is in [Anyone.md](Anyone.md).
+In development. Phase 0 is done (generation test: story bibles and character voice with Bonsai). The full design and plan (in Spanish) are in [Anyone.md](Anyone.md).

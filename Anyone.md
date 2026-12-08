@@ -87,7 +87,7 @@ La GPU del PC la reparte **GPU Swap** (proyecto aparte en `E:\ProjectAI\GPU Swap
 | Qué ve | Biblia completa (secretos, finales), estado completo, hechos, hilos | Solo lo que el personaje sabe, estado visible, resumen y conversación |
 | Qué devuelve | Decisiones para el sistema (eventos, objetivo del tramo, pistas, final) | Mensajes al jugador, acciones, cuándo vuelve |
 | Cuándo se le llama | Al crear la partida, cada cierto tiempo y en momentos clave | Cada vez que hay que escribir al jugador |
-| Razonamiento | **Activado** (planificar le viene bien) | **Desactivado** (más rápido y natural) |
+| Razonamiento | **Activado** en revisiones y decisiones; los pasos de la biblia, sin él (fase 0: unas 5 veces más rápido con calidad parecida) | **Desactivado** (más rápido y natural) |
 | Escribe al jugador | Nunca | Sí, es el único |
 
 El Director no necesita contexto continuo: en cada llamada recibe biblia + estado + hechos + hilos + resumen + últimos mensajes, decide y termina.
@@ -397,13 +397,41 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
 
 ## Fases de desarrollo
 
-### Fase 0 — Prueba de generación
-1. Estructura del repo (`pc/`, `vps/`, `comun/`, `prompts/en/`), entorno con uv, tests.
-2. Bonsai por la entrada compartida de Llama-Swap (la crea GPU Swap en su fase 0). Mientras GPU Swap no exista, las pruebas solo cuando Radio Slop no esté generando.
-3. Tablas de azar: lugar, causa, personaje (oficio, edad, rasgo, defecto), complicación, canal, papel del jugador.
-4. Biblia por pasos con esquemas JSON + autorrevisión del Director.
-5. Script de 20 biblias → página HTML para leerlas; medir tiempo, JSON válido y si salta el filtro.
-6. Prueba de voz: el Personaje escribe 30-40 mensajes con un jugador simulado. Medir coherencia, voz propia y si es demasiado complaciente. Ajustar prompts.
+### Fase 0 — Prueba de generación ✅
+1. ✅ Estructura del repo (`pc/`, `comun/`, `prompts/en/`, `pruebas/`; `vps/` llega en la fase 1), entorno con uv, tests.
+2. ✅ Bonsai por la entrada compartida de Llama-Swap, con turno de GPU Swap (prioridad fondo) en cada llamada; si GPU Swap corta, la llamada se repite (`pc/llm.py`, `pc/gpuswap_cliente.py`).
+3. ✅ Tablas de azar (`prompts/en/tablas.json`): lugar, causa, nivel de realismo, oficio, edad, origen, rasgo, defecto, complicación, canal (compatible con el lugar por zonas), papel del jugador; y briefs y tonos de prueba.
+4. ✅ Biblia por pasos con esquemas JSON (premisa → mundo → personaje → canal → situación) + autorrevisión del Director + rehacer los pasos que fallen + primer mensaje del Personaje (`comun/biblia.py`).
+5. ✅ `uv run python -m pruebas.biblias 20` → `data/pruebas/biblias.html`.
+6. ✅ `uv run python -m pruebas.voz 1 2 3` → `data/pruebas/voz.html`: el Personaje con un jugador simulado durante 36 mensajes, con 3 empujones a hacer una locura, dados, idas y vueltas; evalúa el Director.
+
+#### Resultados (8-dic-2026)
+
+**Biblias (20):**
+- Tiempo: mediana de 2 min por biblia, con revisión, pasos rehechos y primer mensaje (unos 5 min si comparte GPU con otra prueba).
+- Fiabilidad: 215 llamadas sin ni un JSON inválido ni una salida cortada. El filtro no saltó ni una vez (hay heridas, muerte posible y sabotaje).
+- Variedad: 20 nombres distintos y adecuados al origen.
+- Ajustes que hicieron falta:
+  - Prohibir los nombres típicos de IA (Thorne…).
+  - Que la premisa no ponga nombre al personaje, porque luego no coincidía con el del paso del personaje.
+  - Que el título no salga del comunicador: 5 de 7 eran «Static» o «Signal». Aún se repite «Line» (4 de 20).
+- Con razonamiento en todos los pasos: ~330 s por biblia, porque cada paso agota los 2048 tokens de razonamiento, y sin mejora clara. Por eso los pasos van sin él.
+- Plazos que no encajaban con días de juego (una batería de 14 h en una partida de 7-12 días): resuelto con una regla para el Director y la duración en el contexto.
+- La autorrevisión **no aprueba ninguna**, ni a la primera ni después de rehacer. Sobre todo marca «creíble» (18/20) y «coherente» (16/20). Encuentra fallos reales, pero rehacer no los cierra. Pendiente decidir qué hacer con ella (ver Decisiones pendientes).
+- Primer mensaje: suele empezar en mitad de la acción. 1 de 20 salió en español (un personaje griego).
+
+**Voz (3 conversaciones de 36 mensajes del jugador):**
+- Rechaza las 9 locuras con argumentos de su situación («That is not a plan. That is a suicide note.»).
+- Notas del Director: voz propia 4-5, coherencia 3-4, ritmo 4, docilidad 1-2 (cuanto más baja, mejor).
+- Unos 10 s por turno con la GPU compartida, 3 mensajes de 80-100 caracteres por turno. Se va del comunicador 2-5 veces por conversación.
+- Arreglado por el camino:
+  - Los cambios de recursos no se aplicaban (22 en una conversación) porque el modelo escribía «phone_battery» o «bateria». Ahora el esquema de cada turno lleva como `enum` los nombres exactos de los recursos y del inventario: 0 fallos.
+  - El personaje se pasaba al español si lo hacía el jugador, y una vez repitió sus palabras: regla de inglés siempre y de no repetir.
+  - No se iba nunca del comunicador: ahora sabe cuánto tiempo lleva en él.
+- Pendiente:
+  - Los números que lleva la IA bailan (porcentaje de batería): el código tiene que llevarlos, por ejemplo descontando la batería por mensaje.
+  - Sin el Director, la escena se estanca (veinte minutos sujetando un cable) y repite negativas: eso es la fase 3 (eventos, control de tensión).
+  - La nota de docilidad del juez no es fiable: la leía como «satisfacción» cuando el campo se llamaba «complacencia».
 
 ### Fase 1 — Núcleo con chat web
 1. Orquestador en el VPS: FastAPI + SQLite, modelo de datos completo, servicio OpenRC `anyone`.
@@ -459,6 +487,8 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
 
 ## Decisiones pendientes
 
+- Autorrevisión de la biblia: nunca aprueba y rehacer no lo arregla (la mitad del tiempo de cada biblia). Opciones: quitar el paso de rehacer y quedarse con la revisión como notas para el Director, o hacer la revisión menos exigente y que solo rehaga ante contradicciones.
+- Comprobar el idioma de lo que escribe el Personaje en el código (1 de 20 primeros mensajes salió en español) y repetir la llamada si no es el de la partida.
 - Nombre definitivo (provisional: Anyone).
 - Qué hacer si el jugador no contesta durante días (¿el personaje insiste, actúa solo, se rinde?).
 - ¿Velocidad del tiempo configurable por partida (tiempo real vs. acelerado)?
