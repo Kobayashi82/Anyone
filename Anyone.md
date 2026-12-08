@@ -503,7 +503,19 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
 3. Imágenes de referencia para la coherencia visual; límite de frecuencia.
 
 ### Fase 9 — Español y pulido
-1. Paquete `prompts/es/` y prueba de calidad en español (en Radio Slop el español salió peor: medir antes de activarlo).
+1. Partidas en español con un **traductor**, en vez de que Bonsai escriba en español (lo hace peor). La historia sigue entera en inglés por dentro (biblia, estado, contexto); solo se traduce lo que lee el jugador: los mensajes del personaje y, al final, la biblia. Los mensajes del jugador en español no se traducen, porque Bonsai los entiende.
+   - **Elegido (8-dic, prueba `pruebas/traduccion.py` con 63 mensajes reales): Hy-MT2 30B-A3B Q4_K_M en CPU**, en `E:\ProjectAI\LLM\Models\Traductores`.
+     - Es el más correcto con diferencia.
+     - Usa unos 2 s por mensaje, 0 de VRAM y ~18 GB de RAM solo mientras está cargado. Carga en 2 s: se arranca bajo demanda y se descarga tras un rato sin uso.
+     - Como no usa la GPU, no pasa por GPU Swap y puede traducir mientras Bonsai genera.
+   - Cómo usarlo:
+     - Plantilla de contexto oficial («Background Information»), con los mensajes anteriores y la indicación de tuteo (sin ella trata de usted o de ustedes).
+     - Si el original va en minúsculas, la traducción también (lo hace el código; el modelo lo pone todo con mayúscula).
+   - Descartados:
+     - TranslateGemma 4B: correcto pero formal, añade cosas («Por favor»).
+     - Hy-MT2 1.8B y 7B: más errores; el 1.8B traduce también el contexto.
+     - PLaMo 3 Translate 2B y 8B: respetan mejor la voz, pero inventan palabras («acalambirando», «propóntame»).
+     - Bonsai: el más natural, pero se come mensajes y destroza palabras («me despento», «pino» por *pin*).
 2. Ajustes de ritmo.
 3. Integración en `install.sh` de KobaNet + guía, copia diaria de la base de datos.
 
