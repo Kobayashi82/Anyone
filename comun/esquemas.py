@@ -166,7 +166,7 @@ def revision_director(hilos: list[str], secretos: list[str], *, revelables: list
     """Los ids de hilos, secretos, semillas y heridas van como enum: solo puede tocar los que existen. Los finales,
     solo los que permite el código ahora (reglas.finales_permitidos); sin ninguno, el campo no existe.
     final_obligado / evento_obligado: el campo deja de admitir null."""
-    evento = obj({"texto": texto(5, 600), "visible_para_personaje": {"type": "boolean"},
+    evento = obj({"texto": texto(5, 900), "visible_para_personaje": {"type": "boolean"},
                   "cuando_minutos": entero(0, 1440)})
     props = {
         "evento": evento if evento_obligado else o_nulo(evento),

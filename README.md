@@ -52,4 +52,4 @@ dos, y ninguna partida se parece a otra.
 
 ## Estado
 
-En desarrollo. Hechas la fase 0 (prueba de generación), la fase 1 (núcleo con chat web: ya se puede jugar en la página de KobaNet) y la fase 2 (tiempo real: avisos al móvil con la web instalada, respaldos sin PC, horas de silencio y marcas de recibido y leído). El diseño completo y el plan están en [Anyone.md](Anyone.md).
+En desarrollo. Hechas la fase 0 (prueba de generación), la fase 1 (núcleo con chat web: ya se puede jugar en la página de KobaNet) la fase 2 (tiempo real: avisos al móvil con la web instalada, respaldos sin PC, horas de silencio y marcas de recibido y leído) y la fase 3 (Director completo: reloj narrativo, finales validados por el código, la muerte que avisa antes, heridas que evolucionan, resumen acumulado y, al terminar, la historia completa y la opción de continuarla). El diseño completo y el plan están en [Anyone.md](Anyone.md).

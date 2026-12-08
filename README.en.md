@@ -52,4 +52,4 @@ decide, and no two games are alike.
 
 ## Status
 
-In development. Phases 0 (generation test), 1 (core with web chat: it can already be played on the KobaNet page) and 2 (real time: phone notifications with the web page installed, fallbacks without the PC, quiet hours and delivered/read marks) are done. The full design and plan (in Spanish) are in [Anyone.md](Anyone.md).
+In development. Phases 0 (generation test), 1 (core with web chat: it can already be played on the KobaNet page) 2 (real time: phone notifications with the web page installed, fallbacks without the PC, quiet hours and delivered/read marks) and 3 (full Director: narrative clock, endings validated by the code, death that warns first, evolving injuries, a running summary and, at the end, the whole story and the option to continue it) are done. The full design and plan (in Spanish) are in [Anyone.md](Anyone.md).

@@ -9,6 +9,7 @@ También escribe el resumen acumulado de la conversación (solo con lo que se di
 from __future__ import annotations
 
 import json
+import re
 
 from comun import esquemas, idioma as idioma_mod, personaje, prompts, reglas
 
@@ -91,13 +92,14 @@ def aplicar(partida: dict, d: dict) -> dict:
     cerrados = set(d.get("hilos_cerrados", []))
     m["hilos_abiertos"] = [h for h in m["hilos_abiertos"] if h["id"] not in cerrados]
     for texto in d.get("hilos_nuevos", []):
-        m["hilos_abiertos"].append({"id": _id(m, "h", "hilos"), "texto": texto, "desde_dia": dia})
+        m["hilos_abiertos"].append({"id": _id(m, "h", "hilos"), "texto": _sin_id(texto), "desde_dia": dia})
     usadas = set(d.get("semillas_usadas", []))
     for s in m["semillas"]:
         if s["id"] in usadas and not s.get("usada"):
             s["usada"], s["usada_dia"] = True, dia
     for texto in d.get("semillas_nuevas", []):
-        m["semillas"].append({"id": _id(m, "p", "semillas"), "texto": texto, "plantada_dia": dia, "usada": False})
+        m["semillas"].append({"id": _id(m, "p", "semillas"), "texto": _sin_id(texto), "plantada_dia": dia,
+                              "usada": False})
     for sc in d.get("secretos_concretados", []):
         for s in b["secretos"]:
             if s["id"] == sc["id"] and not s.get("concretado"):
@@ -128,6 +130,11 @@ def aplicar(partida: dict, d: dict) -> dict:
         else:
             e["final"] = dict(final, dia=dia)
     return {"evento": evento, "final": final}
+
+
+def _sin_id(texto: str) -> str:
+    """El modelo a veces copia el formato de la lista («p4: …»): el id lo pone el código."""
+    return re.sub(r"^\s*[hp]\d+\s*[:.)-]\s*", "", texto)
 
 
 def _nota(m: dict, texto: str):
