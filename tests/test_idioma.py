@@ -46,4 +46,30 @@ def test_no_insiste_para_siempre():
     p = _partida()
     llm = LLMIdiomas(malas=10)
     r = personaje.turno(llm, p, "x")
-    assert len(llm.llamadas) == 1 + personaje.REINTENTOS_IDIOMA and r.otro_idioma == personaje.REINTENTOS_IDIOMA
+    assert len(llm.llamadas) == 1 + idioma.REINTENTOS and r.otro_idioma == idioma.REINTENTOS
+
+
+def test_el_director_tambien_repite_si_escribe_en_otro_idioma():
+    from comun import biblia, esquemas
+    from tests.falso import ejemplo
+    from tests.test_biblia import _semilla_brief
+    llamadas = []
+
+    def llm(mensajes, esquema, **kw):
+        llamadas.append(kw.get("nombre"))
+        d = ejemplo(esquema, kw.get("nombre", "x"))
+        if kw.get("nombre") == "situacion" and llamadas.count("situacion") == 1:
+            d["objetivo_tramo"] = "Llegar a un lugar seguro antes de que la lluvia suba y el teléfono pierda la conexión"
+        return SimpleNamespace(datos=d)
+
+    s, b = _semilla_brief()
+    biblia.generar(llm, s, b, primer_mensaje=False)
+    assert llamadas.count("situacion") == 2  # la primera salió en español
+
+
+def test_limite_del_canal_en_el_esquema():
+    from comun import esquemas
+    sms = esquemas.respuesta_personaje([], [], 160)
+    libre = esquemas.respuesta_personaje([], [], 0)
+    assert sms["properties"]["mensajes"]["items"]["properties"]["texto"]["maxLength"] == 240
+    assert libre["properties"]["mensajes"]["items"]["properties"]["texto"]["maxLength"] == 1800

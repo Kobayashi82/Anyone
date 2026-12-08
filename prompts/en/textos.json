@@ -38,5 +38,7 @@
   "ficha": "$nombre, $edad, $oficio, from $origen.\nTrait: $rasgo. Flaw: $defecto.\n$trasfondo\nWhat you know about your situation:\n$sabe",
   "recordatorio_idioma": "Important: write your messages in English only. The other person may write in another language; you always answer in English.",
   "suceso_mundo": "Something happens: $texto",
-  "sucesos_mientras": "While you were away, this happened: $texto"
+  "sucesos_mientras": "While you were away, this happened: $texto",
+  "recordatorio_idioma_director": "Important: write every value in English. The field names are in Spanish, but everything you write must be in English.",
+  "limite_caracteres": "Each message can be at most $limite characters (a limit of this device)."
 }

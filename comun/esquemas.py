@@ -31,6 +31,10 @@ def o_nulo(esquema: dict) -> dict:
     return {"anyOf": [esquema, {"type": "null"}]}
 
 
+# Cómo funciona el comunicador (lo usa el código): mensajes = se guardan hasta que el dispositivo los recibe y el
+# personaje los lee (móvil, mensajero por satélite, buscapersonas); terminal = se quedan en un equipo fijo hasta que
+# vuelve a él; directo = solo llegan si hay alguien escuchando en ese momento (radio).
+MECANICAS = ["mensajes", "terminal", "directo"]
 TIPOS_FINAL = ["rescate", "salvarse_solo", "muerte", "final_abierto", "agridulce"]
 RIESGOS = ["bajo", "medio", "alto"]
 
@@ -69,6 +73,8 @@ CANAL = obj({
         "tipo": texto(5, 450),
         "donde_funciona": texto(5, 600),
         "limitaciones": lista(texto(5, 480), 2, 4),
+        "mecanica": {"type": "string", "enum": MECANICAS},
+        "limite_caracteres": entero(0, 2000),
     }),
     "papel_jugador": texto(10, 900),
     "como_contacto": texto(10, 1200),
@@ -114,11 +120,13 @@ def _nombre(nombres: list[str]) -> dict:
     return {"type": "string", "enum": list(nombres)} if nombres else texto(2, 120)
 
 
-def respuesta_personaje(recursos: list[str], inventario: list[str]) -> dict:
+def respuesta_personaje(recursos: list[str], inventario: list[str], limite: int = 0) -> dict:
     """El esquema de cada turno lleva los nombres exactos de los recursos y del inventario: así los cambios siempre
     se pueden aplicar (sin esto el modelo escribe «phone_battery» o «bateria» en vez de «phone battery»)."""
     return obj({
-        "mensajes": lista(obj({"texto": texto(1, 1800), "retraso_seg": entero(0, 600)}), 1, 6),
+        # Con límite del canal (SMS: 160), un margen: la gramática corta a media frase si se pasa justo del tope
+        "mensajes": lista(obj({"texto": texto(1, int(limite * 1.5) if limite else 1800),
+                               "retraso_seg": entero(0, 600)}), 1, 6),
         "opciones": lista(texto(1, 120), 0, 3),
         "accion": o_nulo(obj({"descripcion": texto(5, 600), "riesgo": {"type": "string", "enum": RIESGOS}})),
         "cambios_estado": obj({

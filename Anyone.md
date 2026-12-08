@@ -464,6 +464,11 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
 3. Disponibilidad del PC: apagado (sin respuesta) o sin turno en GPU Swap (juego, GPU ocupada) → respaldo o "sin señal".
 4. Horas de silencio nocturno y velocidad del tiempo por partida.
 5. Avisos al móvil sin app: Web Push (la web como PWA).
+6. Marcas de recibido y leído (idea del usuario tras la primera partida), según cómo funciona el comunicador. La biblia ya trae `canal.mecanica` y `canal.limite_caracteres` (8-dic):
+   - **mensajes** (móvil, mensajero por satélite, buscapersonas): como en WhatsApp. ✓ enviado; ✓✓ recibido cuando el dispositivo tiene señal o se enciende, aunque el personaje no lo mire; ✓✓ en color leído cuando el personaje lo lee.
+   - **terminal** (equipo fijo, impresora, ordenador): el mensaje llega al equipo al momento (✓✓) y se lee (color) cuando el personaje vuelve a él.
+   - **directo** (radio): sin almacenamiento. Si el personaje no está escuchando, el mensaje se pierde: se marca «sin respuesta», no le llega al volver y la web avisa de que nadie escuchaba.
+   - El código lo hace cumplir: lo que «recibe» el personaje al volver depende de la mecánica, y los mensajes largos se rechazan o se parten según `limite_caracteres`.
 
 ### Fase 3 — Director completo
 1. Objetivo de tramo, hilos abiertos, semillas y secretos que se concretan tarde.

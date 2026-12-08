@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from typing import Callable
 
-from comun import esquemas, personaje, prompts
+from comun import esquemas, idioma as idioma_mod, personaje, prompts
 from comun.tablas import Brief, Semilla
 
 ESQUEMA_PASO = {
@@ -68,12 +68,12 @@ def generar(llm: Callable, semilla: Semilla, brief: Brief, idioma: str = "en", *
 
 def _paso(llm, paso, semilla, brief, partes, idioma, *, pensar: bool = False) -> dict:
     usuario = prompts.rellenar(idioma, f"biblia_{paso}", contexto=_contexto(semilla, brief, partes, idioma))
-    return llm(_director(idioma, usuario), ESQUEMA_PASO[paso], pensar=pensar, nombre=paso).datos
+    return _llamar(llm, idioma, _director(idioma, usuario), ESQUEMA_PASO[paso], pensar=pensar, nombre=paso).datos
 
 
 def _revisar(llm, semilla, brief, partes, idioma) -> dict:
     usuario = prompts.rellenar(idioma, "biblia_revision", contexto=_contexto(semilla, brief, partes, idioma))
-    return llm(_director(idioma, usuario), esquemas.REVISION, pensar=True, nombre="revision").datos
+    return _llamar(llm, idioma, _director(idioma, usuario), esquemas.REVISION, pensar=True, nombre="revision").datos
 
 
 def montar(semilla: Semilla, brief: Brief, partes: dict) -> tuple[dict, dict, dict]:
@@ -123,3 +123,9 @@ def montar(semilla: Semilla, brief: Brief, partes: dict) -> tuple[dict, dict, di
         "resumen": "",
     }
     return biblia, estado, memoria
+
+
+def _llamar(llm, idioma: str, mensajes: list[dict], esquema: dict, **kw):
+    """Llamada al Director comprobando el idioma (las claves en español del JSON a veces lo arrastran al español)."""
+    return idioma_mod.llamar(llm, mensajes, esquema, idioma, prompts.textos(idioma)["recordatorio_idioma_director"],
+                             **kw)

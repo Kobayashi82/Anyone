@@ -40,3 +40,33 @@ def es_otro(texto: str, idioma: str) -> bool:
         return False
     d = detectar(texto)
     return d is not None and d != idioma
+
+
+REINTENTOS = 2  # si sigue en otro idioma, se queda la última respuesta (y queda anotado en r.otro_idioma)
+
+
+def textos(datos) -> str:
+    """Todos los textos de una respuesta JSON, juntos (para mirar su idioma)."""
+    if isinstance(datos, str):
+        return datos
+    if isinstance(datos, dict):
+        return " ".join(textos(v) for v in datos.values())
+    if isinstance(datos, list):
+        return " ".join(textos(v) for v in datos)
+    return ""
+
+
+def llamar(llm, mensajes: list[dict], esquema: dict, idioma: str, recordatorio: str, *, texto_de=None, **kw):
+    """Llama al modelo y, si contesta en otro idioma, repite la llamada con un recordatorio al final del último
+    mensaje (hasta REINTENTOS veces). texto_de(datos) dice qué texto mirar (por defecto, todo)."""
+    texto_de = texto_de or textos
+    otro = 0
+    while True:
+        r = llm(mensajes, esquema, **kw)
+        if not es_otro(texto_de(r.datos or {}), idioma) or otro >= REINTENTOS:
+            break
+        otro += 1
+        if otro == 1:
+            mensajes = mensajes[:-1] + [{"role": "user", "content": mensajes[-1]["content"] + "\n\n" + recordatorio}]
+    r.otro_idioma = otro
+    return r

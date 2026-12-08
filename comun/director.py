@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 
-from comun import esquemas, personaje, prompts
+from comun import esquemas, idioma as idioma_mod, personaje, prompts
 
 NOTAS_GUARDADAS = 5
 
@@ -39,7 +39,8 @@ def revisar(llm, partida: dict, idioma: str = "en") -> dict | None:
     m = partida["memoria"]
     hilos = [h["id"] for h in m["hilos_abiertos"]]
     secretos = [s["id"] for s in partida["biblia"]["secretos"] if not s.get("concretado")]
-    r = llm(mensajes(partida, idioma), esquemas.revision_director(hilos, secretos), pensar=True, nombre="director")
+    r = idioma_mod.llamar(llm, mensajes(partida, idioma), esquemas.revision_director(hilos, secretos), idioma,
+                          prompts.textos(idioma)["recordatorio_idioma_director"], pensar=True, nombre="director")
     if not r.datos:
         return None
     aplicar(partida, r.datos)
