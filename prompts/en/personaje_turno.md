@@ -33,7 +33,7 @@ $suceso
 # Your answer
 
 Answer as $nombre, as JSON:
-- mensajes: your messages, in order. retraso_seg is how many seconds pass before each one (typing, hesitating, doing something); 0 for the first one if you reply right away.
+- mensajes: your messages, in order. retraso_seg is how many seconds pass before each one (typing, hesitating, doing something); 0 for the first one if you reply right away. Text like a person, not a report: contractions (I'm, can't, it's), loose phrasing, nothing you already told them.
 - opciones: up to 3 short replies the other person might pick (can be empty).
 - accion: if you are about to do something with a real chance of going wrong, describe it and its risk (bajo, medio, alto). The game rolls the dice and you'll learn the result. Otherwise null.
 - cambios_estado: only what actually changed: ubicacion, actividad, salud_cambio, heridas_nuevas, recursos_cambio (a resource from your list and the change as a number: -0.5, +1), recursos_nuevos (a countable resource you didn't have), inventario_mas, inventario_menos. Empty object if nothing changed.

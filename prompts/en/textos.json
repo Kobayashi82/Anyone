@@ -2,7 +2,7 @@
   "primer_mensaje": "The communicator just started working and for the first time you have a chance to reach someone. This is your very first message: 1-3 short messages. Start in the middle of what is happening to you. Don't introduce yourself: no name, no job, no summary of your situation. You don't know yet if anyone is listening.",
   "jugador": "They wrote:\n$mensajes",
   "vuelta": "You are back at the communicator after $minutos minutes ($motivo).\n$pendientes",
-  "vuelta_sin_mensajes": "Nobody wrote while you were away.",
+  "vuelta_sin_mensajes": "Nobody wrote while you were away. Don't recap your situation: they already know it. Tell them only what's new (something you did, saw, found out or decided), or check if they're still there. One short message is fine.",
   "vuelta_senal": "The connection dropped: for $minutos minutes nothing went through, neither way. Now it works again.\n$pendientes",
   "vuelta_noche": "It took much longer than you planned: night came and you slept.",
   "vuelta_respaldo": "Earlier you came back to the communicator ($motivo) and only had time to send this: \"$mensaje\". You haven't answered anything else since.",
@@ -63,5 +63,6 @@
     "estable": "",
     "empeora": "getting worse"
   },
-  "continuacion": "# This story continues an earlier one\n\nThe player already lived a story in this world. Start where it ended: same world, some time later, with what happened as the past. If the character survived, it is the same person (same name, background and voice; they remember the person who helped them, who may or may not be the same now). If they died, the new character is someone connected to them or to what happened. Use the random combination above only as inspiration: continuity with the earlier story comes first.\n\n$anterior"
+  "continuacion": "# This story continues an earlier one\n\nThe player already lived a story in this world. Start where it ended: same world, some time later, with what happened as the past. If the character survived, it is the same person (same name, background and voice; they remember the person who helped them, who may or may not be the same now). If they died, the new character is someone connected to them or to what happened. Use the random combination above only as inspiration: continuity with the earlier story comes first.\n\n$anterior",
+  "repetido": "Careful: everything you were about to send repeats what you already told them. Say something new, or just one short line."
 }

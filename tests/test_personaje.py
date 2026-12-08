@@ -62,3 +62,37 @@ def test_minutos_en_comunicador():
     personaje.avanzar(p, 5)
     personaje.avanzar(p, 7)
     assert p["estado"]["minutos_en_comunicador"] == 12
+
+
+def test_sin_repetir_frases():
+    from comun.personaje import sin_repetir
+    antes = ["I am back at the ledge. The battery is at 31%. Do not send long messages."]
+    d = {"mensajes": [{"texto": "I'm back at the ledge. The battery is at 31%.", "retraso_seg": 0},
+                      {"texto": "Ok. Something splashed in the lower cave.", "retraso_seg": 4}]}
+    assert sin_repetir(d, antes) == 2
+    assert [m["texto"] for m in d["mensajes"]] == ["Ok. Something splashed in the lower cave."]
+
+
+def test_si_todo_es_repetido_lo_intenta_otra_vez():
+    from types import SimpleNamespace
+    from comun import personaje
+    from tests.falso import LLMFalso
+    partida = _partida_minima()
+    partida["conversacion"] = [{"autor": "personaje", "texto": "The water is rising fast below me.", "hora": "10:00"}]
+    repetido = {"mensajes": [{"texto": "The water is rising fast below me.", "retraso_seg": 0}],
+                "siguiente_despertar": None}
+    nuevo = {"mensajes": [{"texto": "a rope! there's a rope on the ledge", "retraso_seg": 0}],
+             "siguiente_despertar": None}
+    llm = LLMFalso({"personaje": [repetido, nuevo]})
+    r = personaje.turno(llm, partida, "Nobody wrote.", "en")
+    assert len(llm.llamadas) == 2 and "repeats what you already told them" in llm.llamadas[1].mensajes[-1]["content"]
+    assert r.datos["mensajes"][0]["texto"].startswith("a rope")
+
+
+def _partida_minima():
+    import random
+    from comun import biblia, tablas
+    from tests.falso import LLMFalso
+    t = tablas.cargar("en")
+    return biblia.generar(LLMFalso(), tablas.semilla(random.Random(1), t), tablas.Brief(), "en",
+                          revisar=False, primer_mensaje=False)

@@ -503,6 +503,11 @@ Las reglas que aplica el código están en `comun/reglas.py`; el Director (`comu
 5. ✅ Fin de partida:
    - Al terminar, la web muestra la historia completa: el final, la premisa, el personaje, los secretos (cómo se concretaron y si los descubrió), el resumen, las semillas (las que dieron fruto), los hilos sin cerrar, los dados, las reglas, los lugares, el comunicador y las notas del Director. Con una partida abandonada también.
    - **Continuar la historia**: crea una partida nueva con el mismo brief. El Director la crea a partir del final de la anterior: mismo mundo, algo más tarde, el mismo personaje si sobrevivió o alguien relacionado si murió.
+- Arreglo de la voz (8-dic), tras la partida de Wanjiku: escribía como un parte («I am back at the ledge. The battery is at 31%.») y repetía su estado cada vez que volvía sin mensajes del jugador.
+  - Los prompts le piden escribir como una persona con el móvil, no como un informe: contracciones, frases sueltas, nada de lo que ya contó. La voz que crea el Director también, aunque el personaje sea seco.
+  - Al volver sin mensajes, solo lo nuevo o preguntar si el jugador sigue ahí; sin resumir su situación.
+  - El código quita las frases casi iguales (85 % de parecido, de 15 caracteres o más) a otras de sus últimos 20 mensajes. Si no queda nada, repite la llamada una vez avisándole.
+  - Probado con Bonsai sobre la partida real: las repeticiones literales desaparecen y aparecen las contracciones. Las repeticiones con otras palabras y el tono seco siguen saliendo a veces, porque el modelo imita los mensajes anteriores de la conversación. En una partida nueva debería notarse más.
 
 ### Fase 4 — Aviso en el PC
 1. Pedir turno con aviso a GPU Swap (la ventanita la pone GPU Swap, en su fase 4).

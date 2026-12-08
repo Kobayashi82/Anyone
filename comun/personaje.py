@@ -6,10 +6,16 @@ Una partida es un dict con biblia, estado, memoria y conversacion ([{autor: pers
 
 from __future__ import annotations
 
+import re
+from difflib import SequenceMatcher
+
 from comun import esquemas, prompts
 from comun import idioma as idioma_mod
 
 MENSAJES_EN_CONTEXTO = 60
+REPETIDO = 0.85        # frases así de parecidas a una que ya mandó se quitan
+FRASE_MIN = 15         # las frases cortas («Okay.», «Yes, go.») se pueden repetir
+ANTERIORES = 20        # contra cuántos mensajes suyos se compara
 
 
 def _lista(cosas: list[str], ninguna: str) -> str:
@@ -76,12 +82,54 @@ def turno(llm, partida: dict, suceso: str, idioma: str = "en", mecanica: str = "
     limite = (partida["biblia"].get("canal") or {}).get("limite_caracteres") or 0
     esquema = esquemas.respuesta_personaje(list(e["recursos"]), e["inventario"], limite,
                                            dispositivo=mecanica == "mensajes")
-    r = idioma_mod.llamar(llm, mensajes_turno(partida, suceso, idioma, mecanica), esquema, idioma,
-                          prompts.textos(idioma)["recordatorio_idioma"],
-                          texto_de=lambda d: " ".join(m["texto"] for m in d.get("mensajes", [])),
-                          pensar=False, nombre="personaje", max_tokens=1500)
+    tx = prompts.textos(idioma)
+    mensajes = mensajes_turno(partida, suceso, idioma, mecanica)
+    anteriores = [m["texto"] for m in partida["conversacion"] if m["autor"] == "personaje"][-ANTERIORES:]
+    for intento in range(2):
+        r = idioma_mod.llamar(llm, mensajes, esquema, idioma, tx["recordatorio_idioma"],
+                              texto_de=lambda d: " ".join(m["texto"] for m in d.get("mensajes", [])),
+                              pensar=False, nombre="personaje", max_tokens=1500)
+        if not r.datos:
+            break
+        quitadas = sin_repetir(r.datos, anteriores)
+        if r.datos.get("mensajes") or intento:
+            break
+        # Todo lo que dijo ya lo había dicho: una vez más, avisándole
+        mensajes = mensajes[:-1] + [{"role": "user", "content": mensajes[-1]["content"] + "\n\n" + tx["repetido"]}]
     r.avisos = aplicar(partida, r.datos) if r.datos else ["respuesta vacía"]
+    if r.datos and quitadas:
+        r.avisos.append(f"{quitadas} frases repetidas quitadas")
     return r
+
+
+def _frases(texto: str) -> list[str]:
+    return [f for f in re.split(r"(?<=[.!?…])\s+|\n+", texto.strip()) if f]
+
+
+def _normal_frase(f: str) -> str:
+    return re.sub(r"[^a-z0-9% ]", "", f.lower().replace("'", "").replace("’", ""))
+
+
+def sin_repetir(datos: dict, anteriores: list[str]) -> int:
+    """Quita de los mensajes las frases (largas) casi iguales a otras que ya mandó; un mensaje que se queda vacío
+    desaparece. Devuelve cuántas frases quitó."""
+    vistas = [_normal_frase(f) for t in anteriores for f in _frases(t) if len(f) >= FRASE_MIN]
+    quitadas = 0
+    nuevos = []
+    for m in datos.get("mensajes", []):
+        quedan = []
+        for f in _frases(m["texto"]):
+            n = _normal_frase(f)
+            if len(f) >= FRASE_MIN and any(SequenceMatcher(None, n, v).ratio() >= REPETIDO for v in vistas):
+                quitadas += 1
+                continue
+            quedan.append(f)
+            if len(f) >= FRASE_MIN:
+                vistas.append(n)  # tampoco dos veces en el mismo turno
+        if quedan:
+            nuevos.append(dict(m, texto=m["texto"] if len(quedan) == len(_frases(m["texto"])) else " ".join(quedan)))
+    datos["mensajes"] = nuevos
+    return quitadas
 
 
 def _num(x: float) -> str:
