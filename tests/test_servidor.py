@@ -61,3 +61,14 @@ def test_pagina_y_estado_pc(tmp_path):
         d = await (await c.get("/api/pc", headers={"Remote-User": "ana"})).json()
         assert d["pc"]["estado"] == "desconocido"
     _con_cliente(tmp_path, prueba)
+
+
+def test_con_prefijo_y_en_la_raiz(tmp_path):
+    async def correr():
+        app = crear_app(DB(tmp_path / "a.db"), {"rapida": SinPC(), "fondo": SinPC()}, ("", "/anyone"))
+        async with TestClient(TestServer(app)) as c:
+            for base in ("", "/anyone"):
+                assert (await c.get(base + "/")).status == 200
+                assert (await c.get(base + "/static/app.js")).status == 200
+                assert (await c.get(base + "/api/partidas", headers={"Remote-User": "ana"})).status == 200
+    asyncio.run(correr())

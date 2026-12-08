@@ -178,20 +178,24 @@ async def inicio(req):
 
 # --- arranque ------------------------------------------------------------------------------------------------------
 
-def crear_app(db: DB, llms: dict) -> web.Application:
+def crear_app(db: DB, llms: dict, prefijos: tuple[str, ...] = ("",)) -> web.Application:
+    """prefijos: rutas bajo las que responde la página («» en un subdominio propio, «/anyone» en el dominio
+    principal). Puede haber varias a la vez, para pasar de una a otra sin romper nada."""
     app = web.Application(client_max_size=64 * 1024)
     app["db"] = db
     app["motor"] = Motor(db, llms)
-    app.router.add_get("/", inicio)
-    app.router.add_get("/api/yo", yo)
-    app.router.add_post("/api/yo/idioma", idioma_ui)
-    app.router.add_get("/api/pc", estado_pc)
-    app.router.add_get("/api/partidas", partidas)
-    app.router.add_post("/api/partidas", nueva_partida)
-    app.router.add_get("/api/partidas/{id}", ver_partida)
-    app.router.add_post("/api/partidas/{id}/mensajes", escribir)
-    app.router.add_post("/api/partidas/{id}/terminar", terminar)
-    app.router.add_static("/static/", WEB, append_version=False)
+    for p in prefijos:
+        p = p.rstrip("/")
+        app.router.add_get(p + "/", inicio)
+        app.router.add_get(p + "/api/yo", yo)
+        app.router.add_post(p + "/api/yo/idioma", idioma_ui)
+        app.router.add_get(p + "/api/pc", estado_pc)
+        app.router.add_get(p + "/api/partidas", partidas)
+        app.router.add_post(p + "/api/partidas", nueva_partida)
+        app.router.add_get(p + "/api/partidas/{id}", ver_partida)
+        app.router.add_post(p + "/api/partidas/{id}/mensajes", escribir)
+        app.router.add_post(p + "/api/partidas/{id}/terminar", terminar)
+        app.router.add_static(p + "/static/", WEB, append_version=False)
 
     async def arrancar(app):
         app["tarea"] = asyncio.create_task(app["motor"].bucle())
@@ -210,12 +214,10 @@ def main():
     ruta_db.parent.mkdir(parents=True, exist_ok=True)
     url, clave = os.environ.get("WORKER_URL", "http://10.0.0.2:8097"), os.environ.get("WORKER_CLAVE", "")
     llms = {"rapida": Worker(url, clave, "rapida"), "fondo": Worker(url, clave, "fondo")}
-    app = crear_app(DB(ruta_db), llms)
+    # ANYONE_PREFIJO: «/anyone» si también se publica en kobayashi82.net/anyone/ (Caddy sin quitar el prefijo, así
+    # Authelia vuelve ahí tras el login). La raíz responde siempre (subdominio propio).
     prefijo = os.environ.get("ANYONE_PREFIJO", "").rstrip("/")
-    if prefijo:  # detrás de Caddy sin quitar el prefijo (así Authelia vuelve a /anyone/ tras el login)
-        raiz = web.Application()
-        raiz.add_subapp(prefijo, app)
-        app = raiz
+    app = crear_app(DB(ruta_db), llms, ("", prefijo) if prefijo else ("",))
     web.run_app(app, host=os.environ.get("ANYONE_HOST", "127.0.0.1"), port=int(os.environ.get("ANYONE_PUERTO", 4040)),
                 access_log=None)
 
