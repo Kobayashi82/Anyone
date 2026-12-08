@@ -36,5 +36,7 @@
     "dias": "$min to $max days of real time"
   },
   "ficha": "$nombre, $edad, $oficio, from $origen.\nTrait: $rasgo. Flaw: $defecto.\n$trasfondo\nWhat you know about your situation:\n$sabe",
-  "recordatorio_idioma": "Important: write your messages in English only. The other person may write in another language; you always answer in English."
+  "recordatorio_idioma": "Important: write your messages in English only. The other person may write in another language; you always answer in English.",
+  "suceso_mundo": "Something happens: $texto",
+  "sucesos_mientras": "While you were away, this happened: $texto"
 }

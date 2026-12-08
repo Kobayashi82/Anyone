@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16171a">
+<title>Anyone?</title>
+<link rel="icon" href="static/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="static/app.css">
+</head>
+<body>
+<header class="barra">
+  <button class="atras" id="atras" hidden aria-label="Volver">‹</button>
+  <div class="marca" id="marca"><span class="logo">Anyone<span class="interr">?</span></span></div>
+  <div class="cabecera-chat" id="cabecera-chat" hidden>
+    <div class="nombre" id="chat-nombre"></div>
+    <div class="sub" id="chat-sub"></div>
+  </div>
+  <div class="herramientas">
+    <span class="pc" id="pc" title=""><span class="punto"></span><span class="pc-texto" id="pc-texto">PC</span></span>
+    <button class="idioma" id="idioma" title="Idioma / Language">EN</button>
+    <button class="menu" id="menu" hidden aria-label="Más">⋯</button>
+  </div>
+</header>
+
+<main>
+  <!-- Lista de partidas -->
+  <section id="vista-lista" class="vista">
+    <div class="lista-cabecera">
+      <h1 data-t="Tus partidas">Tus partidas</h1>
+      <button class="boton primario" id="nueva" data-t="Nueva partida">Nueva partida</button>
+    </div>
+    <div id="lista" class="lista"></div>
+    <p class="vacio" id="lista-vacia" hidden data-t="Aún no tienes partidas. Alguien está esperando a que contestes.">Aún no tienes partidas. Alguien está esperando a que contestes.</p>
+  </section>
+
+  <!-- Nueva partida -->
+  <section id="vista-nueva" class="vista" hidden>
+    <h1 data-t="Nueva partida">Nueva partida</h1>
+    <p class="nota" data-t="La IA inventa la historia desde cero. Puedes darle una idea o dejar que te sorprenda. De momento las partidas son en inglés.">La IA inventa la historia desde cero. Puedes darle una idea o dejar que te sorprenda. De momento las partidas son en inglés.</p>
+    <form id="form-nueva" class="form">
+      <label class="campo">
+        <span data-t="¿Qué te apetece? (opcional)">¿Qué te apetece? (opcional)</span>
+        <textarea name="texto" maxlength="300" rows="3" data-tp="Sorpréndeme. Por ejemplo: algo en el mar, con algo de misterio…"></textarea>
+      </label>
+      <div class="campo">
+        <span data-t="Tono">Tono</span>
+        <div class="seg" id="tono">
+          <button type="button" data-v="balanced" class="activo" data-t="Equilibrado">Equilibrado</button>
+          <button type="button" data-v="more humor" data-t="Más humor">Más humor</button>
+          <button type="button" data-v="more drama" data-t="Más drama">Más drama</button>
+        </div>
+      </div>
+      <label class="interruptor">
+        <input type="checkbox" name="puede_morir" checked>
+        <span data-t="El personaje puede morir">El personaje puede morir</span>
+      </label>
+      <div class="campo">
+        <span data-t="Duración (días de tiempo real)">Duración (días de tiempo real)</span>
+        <div class="dos">
+          <label><small data-t="mínimo">mínimo</small><input type="number" name="duracion_min_dias" value="5" min="1" max="59"></label>
+          <label><small data-t="máximo">máximo</small><input type="number" name="duracion_max_dias" value="14" min="2" max="60"></label>
+        </div>
+      </div>
+      <div class="acciones">
+        <button type="button" class="boton" id="cancelar-nueva" data-t="Cancelar">Cancelar</button>
+        <button type="submit" class="boton primario" data-t="Empezar">Empezar</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Chat -->
+  <section id="vista-chat" class="vista chat" hidden>
+    <div class="mensajes" id="mensajes"></div>
+    <div class="escribiendo" id="escribiendo" hidden><span></span><span></span><span></span></div>
+    <div class="aviso-chat" id="aviso-chat" hidden></div>
+    <form class="redactar" id="redactar">
+      <textarea id="texto" rows="1" maxlength="2000" data-tp="Escribe…"></textarea>
+      <button type="submit" class="enviar" aria-label="Enviar">➤</button>
+    </form>
+  </section>
+</main>
+
+<div class="hoja" id="hoja" hidden>
+  <div class="hoja-panel">
+    <button class="boton peligro" id="abandonar" data-t="Abandonar la partida">Abandonar la partida</button>
+    <button class="boton" id="cerrar-hoja" data-t="Cancelar">Cancelar</button>
+  </div>
+</div>
+
+<script src="static/app.js"></script>
+</body>
+</html>

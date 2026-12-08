@@ -40,7 +40,7 @@ Dos scripts: uno en el VPS y otro en el PC. El VPS es el que llama al PC (el PC 
 - Llama al PC por WireGuard. Si no responde en X segundos, está ocupado o el usuario cancela la generación, aplica el fallback.
 - **Tira los dados** (resolución de riesgos) y valida/aplica los cambios de estado que propone la IA.
 - Envía notificaciones por **FCM** (igual que el cliente de correo).
-- VPS pequeño (1 vCore, 2 GB): SQLite + FastAPI (o similar) + scheduler sencillo va sobrado.
+- VPS pequeño (1 vCore, 2 GB): SQLite + aiohttp + scheduler sencillo va sobrado (el servicio ocupa unos 35 MB).
 
 ### PC — Worker IA (Python)
 
@@ -434,13 +434,29 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
   - Sin el Director, la escena se estanca (veinte minutos sujetando un cable) y repite negativas: eso es la fase 3 (eventos, control de tensión).
   - La nota de docilidad del juez no es fiable: la leía como «satisfacción» cuando el campo se llamaba «complacencia».
 
-### Fase 1 — Núcleo con chat web
-1. Orquestador en el VPS: FastAPI + SQLite, modelo de datos completo, servicio OpenRC `anyone`.
-2. Worker en el PC: HTTP solo en 10.0.0.2, llama a Llama-Swap, cola de una en una, arranque con Windows.
-3. Contexto separado: lo que ve el Director y lo que ve el Personaje.
-4. Estado del mundo, hechos establecidos, `cambios_estado` validados por el código, dados.
-5. Web: lista de partidas, nueva partida con brief, chat. Interfaz ES/EN. Servicio en el hub de KobaNet.
-6. Revisión simple del Director cada N mensajes.
+### Fase 1 — Núcleo con chat web ✅
+1. ✅ Orquestador en el VPS (`vps/`): aiohttp + SQLite, con el modelo de datos completo. Va como servicio OpenRC `anyone` en 127.0.0.1:4040, con el código en `/opt/anyone`, los datos en `/var/lib/anyone` y la configuración en `/etc/anyone/anyone.conf`.
+   - Se usa aiohttp en vez de FastAPI porque viene en los paquetes de Alpine; FastAPI necesita uvicorn, que no está.
+   - Se instala con `vps/instalar.sh`. Desde el PC, `sh desplegar.sh` lo sube y lo instala.
+2. ✅ Worker en el PC (`pc/worker.py`):
+   - Escucha solo en 10.0.0.2:8097 (8096 lo usa Jellyfin) y pide una clave compartida (`data/worker.json`).
+   - Genera de una en una, con turno de GPU Swap: prioridad «rapida» si el jugador espera, «fondo» para el resto. Si GPU Swap no le da turno, contesta 503 y el VPS reintenta.
+   - Se arranca con `Anyone Worker.vbs`. El arranque con Windows (entrada `Anyone Worker` en HKCU Run) lo añade el usuario.
+3. ✅ Contexto separado: el Director ve la biblia completa (secretos y notas de revisión incluidos); el Personaje, solo su ficha, lo que sabe, el estado y la conversación.
+4. ✅ Estado del mundo y hechos establecidos.
+   - Los `cambios_estado` se validan en el código, con nombres exactos de recursos e inventario.
+   - Los dados los tira el código, se guardan en `tiradas` y el resultado se le da al personaje en el siguiente turno.
+   - El reloj de la historia va en tiempo real, con un desfase para que empiece a la hora que eligió el Director.
+5. ✅ Web (`vps/web/`): lista de partidas, nueva partida con brief y chat.
+   - Interfaz ES/EN y estado del PC.
+   - Los mensajes llegan con su retraso, con «escribiendo…» mientras tanto.
+   - Publicada en el hub de KobaNet, en `https://kobayashi82.net/anyone/` (modo ruta, tras Authelia, `ANYONE_PREFIJO=/anyone`).
+   - Para un subdominio propio basta añadir el CNAME `anyone` en Namecheap y cambiar el servicio del hub: las rutas de la página son relativas.
+6. ✅ Revisión del Director cada 10 turnos del personaje (`comun/director.py`):
+   - Fija el objetivo del tramo, abre y cierra hilos, siembra y concreta secretos.
+   - Puede provocar un evento en el mundo, que llega como suceso al personaje (o al volver, si no está).
+- Adelantado de la fase 2: una cola de eventos sencilla (`vps/motor.py`) para que el personaje vuelva cuando dijo. Si el PC no está disponible, la cola reintenta; los respaldos y el «sin señal» siguen en la fase 2.
+- Pendiente para la fase 9: añadir `/var/lib/anyone` a la copia diaria del VPS y el servicio a `install.sh` de KobaNet.
 
 ### Fase 2 — Tiempo real
 1. Scheduler de eventos (`wake_at`, prioridades, reintentos).

@@ -137,3 +137,22 @@ def respuesta_personaje(recursos: list[str], inventario: list[str]) -> dict:
         "siguiente_despertar": o_nulo(obj({"en_minutos": entero(5, 1440), "motivo": texto(3, 480),
                                            "mensaje_respaldo": texto(3, 1200)})),
     })
+
+
+# --- Director: revisión durante la partida --------------------------------------------------------------------------
+
+def revision_director(hilos: list[str], secretos: list[str]) -> dict:
+    """Los ids de hilos y secretos van como enum: solo puede cerrar o concretar los que existen."""
+    return obj({
+        "evento": o_nulo(obj({"texto": texto(5, 600), "visible_para_personaje": {"type": "boolean"},
+                              "cuando_minutos": entero(0, 1440)})),
+        "objetivo_tramo": texto(5, 600),
+        "hilos_nuevos": lista(texto(5, 400), 0, 2),
+        "hilos_cerrados": lista({"type": "string", "enum": hilos} if hilos else texto(1, 10), 0, 3),
+        "semillas_nuevas": lista(texto(5, 400), 0, 2),
+        "secretos_concretados": lista(obj({"id": {"type": "string", "enum": secretos} if secretos else texto(1, 10),
+                                           "concretado": texto(5, 600)}), 0, 1),
+        "hechos_nuevos": lista(texto(5, 400), 0, 3),
+        "tension": entero(0, 5),
+        "notas_internas": texto(0, 1200),
+    })

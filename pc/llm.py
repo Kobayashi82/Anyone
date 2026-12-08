@@ -38,8 +38,11 @@ class Resultado:
 
 class Bonsai:
     def __init__(self, cliente: str = "anyone", prioridad: str = "fondo", *, url: str = URL, modelo: str = MODELO,
-                 timeout: float = 600, registro: bool = True):
+                 timeout: float = 600, registro: bool = True, insistir: bool = True, espera_max: float | None = None):
+        """insistir: si GPU Swap deniega (juego, pausa) o corta, esperar y volver a intentarlo; si no, lanzar
+        Denegado/Cortado (el worker se lo dice al VPS, que decide). espera_max: lo más que se espera en la cola."""
         self.cliente, self.prioridad, self.url, self.modelo, self.timeout = cliente, prioridad, url, modelo, timeout
+        self.insistir, self.espera_max = insistir, espera_max
         self.registro: list[Resultado] | None = [] if registro else None
 
     def __call__(self, mensajes: list[dict], esquema: dict, *, pensar: bool, nombre: str = "respuesta",
@@ -55,12 +58,17 @@ class Bonsai:
         esperas = []
         while True:
             try:
-                with turno(self.cliente, ["bonsai"], prioridad=self.prioridad, segundos=60 if pensar else 15) as t:
+                with turno(self.cliente, ["bonsai"], prioridad=self.prioridad, segundos=60 if pensar else 15,
+                           espera_max=self.espera_max) as t:
                     r = self._llamar_vigilando(cuerpo, t)
                 break
             except Cortado:
+                if not self.insistir:
+                    raise
                 esperas.append(("cortado", time.time()))
             except Denegado as e:  # fondo espera sola; esto es pausa/juego con espera_max o similar
+                if not self.insistir:
+                    raise
                 esperas.append((e.motivo, time.time()))
                 time.sleep(30)
         r.nombre, r.esperas = nombre, esperas
