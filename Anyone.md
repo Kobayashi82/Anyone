@@ -455,20 +455,33 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
 6. ✅ Revisión del Director cada 10 turnos del personaje (`comun/director.py`):
    - Fija el objetivo del tramo, abre y cierra hilos, siembra y concreta secretos.
    - Puede provocar un evento en el mundo, que llega como suceso al personaje (o al volver, si no está).
-- Adelantado de la fase 2: una cola de eventos sencilla (`vps/motor.py`) para que el personaje vuelva cuando dijo. Si el PC no está disponible, la cola reintenta; los respaldos y el «sin señal» siguen en la fase 2.
+- Adelantado de la fase 2: una cola de eventos sencilla (`vps/motor.py`) para que el personaje vuelva cuando dijo.
 - Pendiente para la fase 9: añadir `/var/lib/anyone` a la copia diaria del VPS y el servicio a `install.sh` de KobaNet.
 
-### Fase 2 — Tiempo real
-1. Scheduler de eventos (`wake_at`, prioridades, reintentos).
-2. En el comunicador / ausente, mensajes acumulados, `retraso_seg` y "escribiendo…" en vivo (SSE).
-3. Disponibilidad del PC: apagado (sin respuesta) o sin turno en GPU Swap (juego, GPU ocupada) → respaldo o "sin señal".
-4. Horas de silencio nocturno y velocidad del tiempo por partida.
-5. Avisos al móvil sin app: Web Push (la web como PWA).
-6. Marcas de recibido y leído (idea del usuario tras la primera partida), según cómo funciona el comunicador. La biblia ya trae `canal.mecanica` y `canal.limite_caracteres` (8-dic):
-   - **mensajes** (móvil, mensajero por satélite, buscapersonas): como en WhatsApp. ✓ enviado; ✓✓ recibido cuando el dispositivo tiene señal o se enciende, aunque el personaje no lo mire; ✓✓ en color leído cuando el personaje lo lee.
-   - **terminal** (equipo fijo, impresora, ordenador): el mensaje llega al equipo al momento (✓✓) y se lee (color) cuando el personaje vuelve a él.
-   - **directo** (radio): sin almacenamiento. Si el personaje no está escuchando, el mensaje se pierde: se marca «sin respuesta», no le llega al volver y la web avisa de que nadie escuchaba.
-   - El código lo hace cumplir: lo que «recibe» el personaje al volver depende de la mecánica, y los mensajes largos se rechazan o se parten según `limite_caracteres`.
+### Fase 2 — Tiempo real ✅
+1. ✅ Cola de eventos (`vps/motor.py`) por prioridad y hora, con reintentos:
+   - Sin PC, la espera crece en cada intento (30-60 s, el doble cada vez, hasta 10 min; 1 min como mucho si el jugador espera respuesta).
+   - Cada minuto pregunta al worker cómo está. El worker pregunta a su vez a GPU Swap si la GPU está bloqueada (juego, pausa), y así la web sabe si el PC está apagado, ocupado o disponible sin tener que intentar generar. Cuando el PC vuelve, se contesta lo que quedó sin leer.
+2. ✅ Chat en vivo por SSE (`api/partidas/<id>/eventos`): los mensajes llegan a su hora (con su `retraso_seg`), con «escribiendo…», marcas y estado del PC. La página cierra el SSE al ocultarse; mientras está abierto, la partida cuenta como «mirada» y no se mandan avisos.
+3. ✅ Sin PC: margen y luego respaldo (`juego.respaldo`).
+   - Margen: si está apagado, 3 min para una respuesta y 5 min para un despertar; si está ocupado, 10 y 30 min.
+   - **Despertar** → el personaje vuelve y manda el `mensaje_respaldo` que dejó escrito al irse. En el siguiente turno con PC sabe que lo mandó y contesta lo que tenía pendiente.
+   - **Respuesta o suceso con el personaje en el comunicador** → «Se ha cortado la señal» (mensaje del sistema en la web). El personaje vuelve cuando haya PC, sabiendo cuánto tiempo estuvo cortado. Mientras tanto, lo que escribe el jugador no le llega (✓).
+   - Lo que no tiene respaldo (crear la historia, el Director, volver tras un corte) espera al PC lo que haga falta. La web lo dice («Esperando a que el PC esté libre…»).
+4. ✅ Horas de silencio y velocidad del tiempo, en el brief:
+   - **Silencio** (por defecto de 23:00 a 08:00, en la zona horaria del navegador del jugador): el personaje no vuelve ni le pasa nada visible. Lo que tocaba se aplaza al final del silencio (con hasta 20 min al azar), y al volver sabe que «se le hizo de noche y durmió». No cuenta si el jugador ha escrito en la última media hora.
+   - **Velocidad**: tiempo real, 2× o 4×. La hora del mundo avanza a esa velocidad y los minutos que dice el personaje al irse son del mundo (a 2×, una hora del mundo son 30 min reales). Los retrasos al escribir siguen siendo reales. La duración mínima y máxima sigue en días reales.
+   - Las partidas de antes de la fase 2 usan el silencio por defecto en Europe/Madrid y tiempo real.
+5. ✅ Avisos al móvil sin app: Web Push con la web como PWA (`vps/webpush.py`, cifrado RFC 8291 y VAPID con `cryptography`, sin más dependencias).
+   - Un aviso por partida y tanda de mensajes que nadie ha visto, en el idioma de la interfaz.
+   - Las claves VAPID se crean la primera vez y se guardan en la base de datos (tabla `ajustes`).
+   - Se activan en la lista de partidas («Activar avisos», con botón de prueba). Dentro del hub (iframe) el navegador no deja pedir permiso: la web ofrece abrirla aparte. En iPhone, solo con la web añadida a la pantalla de inicio.
+6. ✅ Marcas de recibido y leído según `canal.mecanica`:
+   - **mensajes** (móvil, mensajero por satélite, buscapersonas): ✓ enviado; ✓✓ recibido si el personaje está en el comunicador o dejó el dispositivo encendido al irse (lo dice él: `siguiente_despertar.dispositivo_encendido`); ✓✓ en azul al leerlo.
+   - **terminal** (equipo fijo): ✓✓ al momento; leído cuando vuelve a él.
+   - **directo** (radio): si no está escuchando, el mensaje se pierde («nadie escuchaba»): no le llega al volver y el modelo no lo ve nunca.
+   - Con `limite_caracteres`, la web lleva la cuenta y el servidor parte los mensajes largos por palabras, como un móvil con SMS.
+   - Las biblias de antes del 8-dic, sin `mecanica`, cuentan como «mensajes».
 
 ### Fase 3 — Director completo
 1. Objetivo de tramo, hilos abiertos, semillas y secretos que se concretan tarde.
@@ -523,6 +536,5 @@ Reparto justo entre usuarios (round robin) y, dentro de eso:
 
 - Nombre definitivo (provisional: Anyone).
 - Qué hacer si el jugador no contesta durante días (¿el personaje insiste, actúa solo, se rinde?).
-- ¿Velocidad del tiempo configurable por partida (tiempo real vs. acelerado)?
 - Contenido para otros usuarios: límites razonables dado que generan en tu GPU.
 - Si el filtro del modelo molesta demasiado: buscar o crear una versión abliterated (vigilando que no se vuelva complaciente).

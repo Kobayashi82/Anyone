@@ -6,6 +6,8 @@
 <meta name="theme-color" content="#16171a">
 <title>Anyone?</title>
 <link rel="icon" href="static/icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="static/icono-192.png">
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <link rel="stylesheet" href="static/app.css">
 </head>
 <body>
@@ -29,6 +31,11 @@
     <div class="lista-cabecera">
       <h1 data-t="Tus partidas">Tus partidas</h1>
       <button class="boton primario" id="nueva" data-t="Nueva partida">Nueva partida</button>
+    </div>
+    <div class="avisos" id="avisos" hidden>
+      <span id="avisos-texto"></span>
+      <button class="boton pequeño" id="avisos-boton"></button>
+      <button class="boton pequeño" id="avisos-probar" hidden data-t="Probar">Probar</button>
     </div>
     <div id="lista" class="lista"></div>
     <p class="vacio" id="lista-vacia" hidden data-t="Aún no tienes partidas. Alguien está esperando a que contestes.">Aún no tienes partidas. Alguien está esperando a que contestes.</p>
@@ -56,6 +63,25 @@
         <span data-t="El personaje puede morir">El personaje puede morir</span>
       </label>
       <div class="campo">
+        <span data-t="Velocidad del tiempo">Velocidad del tiempo</span>
+        <div class="seg" id="velocidad">
+          <button type="button" data-v="1" class="activo" data-t="Tiempo real">Tiempo real</button>
+          <button type="button" data-v="2">2×</button>
+          <button type="button" data-v="4">4×</button>
+        </div>
+        <small class="nota" data-t="Si se va una hora, a 2× vuelve en media hora de las tuyas.">Si se va una hora, a 2× vuelve en media hora de las tuyas.</small>
+      </div>
+      <div class="campo">
+        <label class="interruptor">
+          <input type="checkbox" name="silencio" checked>
+          <span data-t="Horas de silencio (no te escribe por su cuenta)">Horas de silencio (no te escribe por su cuenta)</span>
+        </label>
+        <div class="dos" id="horas-silencio">
+          <label><small data-t="desde">desde</small><input type="time" name="silencio_desde" value="23:00" required></label>
+          <label><small data-t="hasta">hasta</small><input type="time" name="silencio_hasta" value="08:00" required></label>
+        </div>
+      </div>
+      <div class="campo">
         <span data-t="Duración (días de tiempo real)">Duración (días de tiempo real)</span>
         <div class="dos">
           <label><small data-t="mínimo">mínimo</small><input type="number" name="duracion_min_dias" value="5" min="1" max="59"></label>
@@ -75,7 +101,10 @@
     <div class="escribiendo" id="escribiendo" hidden><span></span><span></span><span></span></div>
     <div class="aviso-chat" id="aviso-chat" hidden></div>
     <form class="redactar" id="redactar">
-      <textarea id="texto" rows="1" maxlength="2000" data-tp="Escribe…"></textarea>
+      <div class="caja">
+        <textarea id="texto" rows="1" maxlength="2000" data-tp="Escribe…"></textarea>
+        <span class="contador" id="contador" hidden></span>
+      </div>
       <button type="submit" class="enviar" aria-label="Enviar">➤</button>
     </form>
   </section>

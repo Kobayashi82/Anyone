@@ -45,11 +45,11 @@ decide, and no two games are alike.
 
 ## Technology
 
-- **Python** on the VPS (aiohttp, SQLite) and on the PC.
+- **Python** on the VPS (aiohttp, SQLite, Web Push) and on the PC.
 - **Bonsai 2.5 27B** running locally (llama.cpp, OpenAI-compatible endpoint).
 - **ComfyUI** with FLUX.2 Klein for pictures.
 - **Android** with FCM notifications.
 
 ## Status
 
-In development. Phases 0 (generation test) and 1 (core with web chat: it can already be played on the KobaNet page) are done. The full design and plan (in Spanish) are in [Anyone.md](Anyone.md).
+In development. Phases 0 (generation test), 1 (core with web chat: it can already be played on the KobaNet page) and 2 (real time: phone notifications with the web page installed, fallbacks without the PC, quiet hours and delivered/read marks) are done. The full design and plan (in Spanish) are in [Anyone.md](Anyone.md).

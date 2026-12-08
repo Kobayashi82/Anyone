@@ -45,11 +45,11 @@ dos, y ninguna partida se parece a otra.
 
 ## Tecnología
 
-- **Python** en el VPS (aiohttp, SQLite) y en el PC.
+- **Python** en el VPS (aiohttp, SQLite, Web Push) y en el PC.
 - **Bonsai 2.5 27B** en local (llama.cpp, endpoint compatible con OpenAI).
 - **ComfyUI** con FLUX.2 Klein para las imágenes.
 - **Android** con notificaciones FCM.
 
 ## Estado
 
-En desarrollo. Hechas la fase 0 (prueba de generación) y la fase 1 (núcleo con chat web: ya se puede jugar en la página de KobaNet). El diseño completo y el plan están en [Anyone.md](Anyone.md).
+En desarrollo. Hechas la fase 0 (prueba de generación), la fase 1 (núcleo con chat web: ya se puede jugar en la página de KobaNet) y la fase 2 (tiempo real: avisos al móvil con la web instalada, respaldos sin PC, horas de silencio y marcas de recibido y leído). El diseño completo y el plan están en [Anyone.md](Anyone.md).

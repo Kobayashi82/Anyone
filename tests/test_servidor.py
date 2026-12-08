@@ -1,6 +1,7 @@
 """La API del orquestador: usuario por cabecera, partidas ajenas invisibles, validación."""
 
 import asyncio
+import json
 
 from aiohttp.test_utils import TestClient, TestServer
 
@@ -72,3 +73,79 @@ def test_con_prefijo_y_en_la_raiz(tmp_path):
                 assert (await c.get(base + "/static/app.js")).status == 200
                 assert (await c.get(base + "/api/partidas", headers={"Remote-User": "ana"})).status == 200
     asyncio.run(correr())
+
+
+def test_brief_con_silencio_y_velocidad(tmp_path):
+    A = {"Remote-User": "ana"}
+
+    async def prueba(c):
+        bien = {"velocidad": 2, "silencio": {"desde": "23:30", "hasta": "07:45", "zona": "Europe/Madrid"}}
+        pid = (await (await c.post("/api/partidas", json=bien, headers=A)).json())["id"]
+        d = await (await c.get(f"/api/partidas/{pid}", headers=A)).json()
+        assert d["brief"]["velocidad"] == 2 and d["brief"]["silencio"]["hasta"] == "07:45"
+        sin = await (await c.post("/api/partidas", json={"silencio": None}, headers=A)).json()
+        assert (await (await c.get(f"/api/partidas/{sin['id']}", headers=A)).json())["brief"]["silencio"] is None
+        for malo in ({"velocidad": 3}, {"silencio": {"desde": "25:00", "hasta": "07:00", "zona": "UTC"}},
+                     {"silencio": {"desde": "23:00", "hasta": "07:00", "zona": "Marte/Olympus"}}):
+            assert (await c.post("/api/partidas", json=malo, headers=A)).status == 400
+    _con_cliente(tmp_path, prueba)
+
+
+def test_sse(tmp_path):
+    A = {"Remote-User": "ana"}
+
+    async def prueba(c):
+        pid = (await (await c.post("/api/partidas", json={}, headers=A)).json())["id"]
+        db = c.server.app["db"]
+        db.guardar_partida(pid, estado="activa", estado_mundo={"en_comunicador": True})
+        db.mensaje(pid, "personaje", "anyone?")
+        r = await c.get(f"/api/partidas/{pid}/eventos", headers=A)
+        assert r.headers["Content-Type"].startswith("text/event-stream")
+
+        async def evento():
+            datos = None
+            while True:
+                linea = (await r.content.readline()).decode().strip()
+                if linea.startswith("data: "):
+                    datos = json.loads(linea[6:])
+                elif not linea and datos:
+                    return datos
+        d = await asyncio.wait_for(evento(), 5)
+        assert [m["texto"] for m in d["mensajes"]] == ["anyone?"] and d["en_comunicador"]
+        assert c.server.app["motor"].bus.mirando(pid)
+        # lo que escribe el jugador llega por el mismo canal, con su marca
+        await c.post(f"/api/partidas/{pid}/mensajes", json={"texto": "yes!"}, headers=A)
+        d = await asyncio.wait_for(evento(), 5)
+        assert [(m["texto"], m["marca"]) for m in d["mensajes"]] == [("yes!", "recibido")]
+        # un mensaje con retraso llega cuando toca, sin que nadie avise
+        import time
+        db.mensaje(pid, "personaje", "wait", enviado_at=time.time() + 0.5)
+        c.server.app["motor"].bus.publicar(pid)
+        d = await asyncio.wait_for(evento(), 5)
+        while not d["mensajes"]:
+            d = await asyncio.wait_for(evento(), 5)
+        assert [m["texto"] for m in d["mensajes"]] == ["wait"]
+        r.close()
+    _con_cliente(tmp_path, prueba)
+
+
+def test_push(tmp_path):
+    A = {"Remote-User": "ana"}
+
+    async def prueba(c):
+        d = await (await c.get("/api/push", headers=A)).json()
+        assert len(d["clave"]) > 80 and d["suscripciones"] == 0
+        clave = "B" + "A" * 86  # 65 bytes en base64url
+        sus = {"endpoint": "https://push.example/abc", "keys": {"p256dh": clave, "auth": "AAAAAAAAAAAAAAAAAAAAAA"}}
+        assert (await c.post("/api/push", json=sus, headers=A)).status == 200
+        assert (await c.post("/api/push", json=sus, headers=A)).status == 200  # repetida: la misma
+        assert (await (await c.get("/api/push", headers=A)).json())["suscripciones"] == 1
+        malo = dict(sus, endpoint="http://inseguro/")
+        assert (await c.post("/api/push", json=malo, headers=A)).status == 400
+        await c.post("/api/push/baja", json={"endpoint": sus["endpoint"]}, headers=A)
+        assert (await (await c.get("/api/push", headers=A)).json())["suscripciones"] == 0
+        # la página como PWA
+        assert (await c.get("/sw.js")).status == 200
+        m = await (await c.get("/manifest.webmanifest")).json(content_type=None)
+        assert m["display"] == "standalone"
+    _con_cliente(tmp_path, prueba)

@@ -64,12 +64,18 @@ h1 { font-size: 22px; margin: 6px 0 14px; letter-spacing: -.01em; }
 .chip.vivo { color: var(--bien); border-color: #3c5c43; }
 .chip.escribe { color: var(--acento); border-color: #6b5226; }
 .vacio, .nota { color: var(--suave); }
+small.nota { font-size: 12px; }
+.avisos { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--panel);
+  border: 1px solid var(--linea); border-radius: var(--radio); padding: 10px 14px; margin-bottom: 12px;
+  font-size: 13.5px; color: var(--suave); }
+.avisos span { flex: 1; min-width: 180px; }
+.boton.pequeño { padding: 6px 12px; font-size: 13px; border-radius: 9px; }
 
 /* formulario */
 .form { display: flex; flex-direction: column; gap: 18px; margin-top: 8px; }
 .campo { display: flex; flex-direction: column; gap: 7px; }
 .campo > span { font-size: 13px; color: var(--suave); }
-textarea, input[type=number] { font: inherit; color: var(--texto); background: var(--panel); border: 1px solid var(--linea);
+textarea, input[type=number], input[type=time] { font: inherit; color: var(--texto); background: var(--panel); border: 1px solid var(--linea);
   border-radius: 11px; padding: 10px 12px; width: 100%; resize: vertical; }
 textarea:focus, input:focus { outline: none; border-color: var(--acento); }
 .seg { display: flex; background: var(--panel); border: 1px solid var(--linea); border-radius: 11px; padding: 3px; }
@@ -90,6 +96,12 @@ textarea:focus, input:focus { outline: none; border-color: var(--acento); }
 .msg.personaje { background: var(--panel2); align-self: flex-start; border-bottom-left-radius: 6px; }
 .msg.jugador { background: var(--mio); align-self: flex-end; border-bottom-right-radius: 6px; }
 .msg .hora { display: block; font-size: 11px; color: var(--suave); margin-top: 2px; text-align: right; }
+.msg .marca { margin-left: 5px; letter-spacing: -3px; padding-right: 3px; }
+.msg .marca.leido { color: #5fb8f0; }
+.msg .marca.perdido { letter-spacing: 0; color: var(--mal); font-style: italic; }
+.msg.jugador.perdido { opacity: .6; }
+.msg.sistema { align-self: center; background: none; border: 1px dashed var(--linea); color: var(--suave);
+  font-size: 12.5px; padding: 4px 12px; border-radius: 10px; margin: 8px 0; }
 .msg + .msg.otro-autor { margin-top: 8px; }
 .separador { align-self: center; font-size: 12px; color: var(--suave); margin: 12px 0 6px; }
 .escribiendo { display: flex; gap: 4px; padding: 6px 22px 10px; }
@@ -100,6 +112,9 @@ textarea:focus, input:focus { outline: none; border-color: var(--acento); }
 .redactar { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px;
   padding-bottom: max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--linea); background: var(--fondo); }
 .redactar textarea { resize: none; max-height: 140px; border-radius: 20px; padding: 9px 14px; }
+.caja { flex: 1; position: relative; display: flex; }
+.contador { position: absolute; right: 12px; bottom: -2px; font-size: 10.5px; color: var(--suave); pointer-events: none; }
+.contador.pasado { color: var(--acento); }
 .enviar { width: 42px; height: 42px; flex: none; border-radius: 50%; border: 0; background: var(--acento);
   color: var(--acento-t); font-size: 17px; }
 .enviar:disabled { opacity: .4; }

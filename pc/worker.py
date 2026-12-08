@@ -5,7 +5,7 @@ WireGuard (10.0.0.2) y pide una clave compartida (cabecera Authorization: Bearer
 no da turno (juego, pausa, GPU ocupada demasiado tiempo), contesta 503 {"ocupado": motivo} y el VPS decide.
 
     POST /generar  {mensajes, esquema, pensar, nombre?, max_tokens?, prioridad: "rapida"|"fondo"}
-    GET  /estado
+    GET  /estado   lo que lleva hecho y `bloqueo`: si GPU Swap tiene la GPU bloqueada (juego, pausa), el motivo
 
 Configuración en data/worker.json (se crea con una clave al azar la primera vez):
     {"host": "10.0.0.2", "puerto": 8097, "clave": "..."}
@@ -25,6 +25,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from pc import gpuswap_cliente
 from pc.gpuswap_cliente import Denegado
 from pc.llm import Bonsai, Cortado
 
@@ -46,6 +47,17 @@ def config() -> dict:
     c = {"host": "10.0.0.2", "puerto": 8097, "clave": secrets.token_urlsafe(32)}
     CONFIG.write_text(json.dumps(c, indent=1), encoding="utf-8")
     return c
+
+
+def bloqueo() -> str | None:
+    """Si GPU Swap no daría turno ahora (juego, pausa), el motivo. Sin GPU Swap en marcha, None."""
+    try:
+        d = gpuswap_cliente._llamar(gpuswap_cliente.URL, "GET", "/estado", timeout=2)
+    except OSError:
+        return None
+    if d.get("bloqueo"):
+        return d["bloqueo"] + (f" ({d['juego_exe']})" if d.get("juego_exe") else "")
+    return None
 
 
 def generar(peticion: dict) -> tuple[int, dict]:
@@ -94,7 +106,7 @@ class Manejador(BaseHTTPRequestHandler):
         if not self._autorizado():
             return self._responder(401, {"error": "clave"})
         if self.path == "/estado":
-            return self._responder(200, estado)
+            return self._responder(200, dict(estado, bloqueo=bloqueo()))
         self._responder(404, {"error": "ruta"})
 
     def do_POST(self):

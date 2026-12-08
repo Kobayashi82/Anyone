@@ -49,7 +49,11 @@ CREATE TABLE IF NOT EXISTS mensajes (
     creado_at REAL NOT NULL,
     enviado_at REAL NOT NULL,          -- desde cuándo lo ve el jugador (los del personaje llegan con su retraso)
     entregado INTEGER NOT NULL DEFAULT 0,
-    leido_por_personaje INTEGER NOT NULL DEFAULT 0
+    leido_por_personaje INTEGER NOT NULL DEFAULT 0,
+    recibido_at REAL,                  -- del jugador: cuándo llegó al dispositivo del personaje (✓✓)
+    leido_at REAL,                     -- del jugador: cuándo lo leyó el personaje (✓✓ en color)
+    perdido INTEGER NOT NULL DEFAULT 0, -- del jugador: canal directo sin nadie escuchando, no le llega nunca
+    notificado INTEGER NOT NULL DEFAULT 0  -- del personaje o del sistema: ya avisado (o visto en la página)
 );
 CREATE INDEX IF NOT EXISTS mensajes_partida ON mensajes(partida_id, id);
 CREATE TABLE IF NOT EXISTS eventos (
@@ -63,9 +67,22 @@ CREATE TABLE IF NOT EXISTS eventos (
     intentos INTEGER NOT NULL DEFAULT 0,
     error TEXT,
     creado REAL NOT NULL,
-    hecho REAL
+    hecho REAL,
+    fallo_desde REAL                   -- primer intento sin PC (para el margen antes del respaldo)
 );
 CREATE INDEX IF NOT EXISTS eventos_cola ON eventos(estado, wake_at);
+CREATE TABLE IF NOT EXISTS suscripciones (
+    id INTEGER PRIMARY KEY,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+    endpoint TEXT NOT NULL UNIQUE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    creado REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ajustes (
+    clave TEXT PRIMARY KEY,
+    valor TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tiradas (
     id INTEGER PRIMARY KEY,
     partida_id INTEGER NOT NULL REFERENCES partidas(id),
@@ -101,6 +118,24 @@ class DB:
         self.con.execute("PRAGMA foreign_keys=ON")
         self.con.executescript(ESQUEMA)
         self.cerrojo = threading.RLock()
+        self._migrar()
+
+    def _migrar(self):
+        """Columnas nuevas en bases de datos creadas antes (CREATE TABLE IF NOT EXISTS no las añade)."""
+        nuevas = {"mensajes": {"recibido_at": "REAL", "leido_at": "REAL", "perdido": "INTEGER NOT NULL DEFAULT 0",
+                               "notificado": "INTEGER NOT NULL DEFAULT 0"},
+                  "eventos": {"fallo_desde": "REAL"}}
+        for tabla, columnas in nuevas.items():
+            hay = {f["name"] for f in self.con.execute(f"PRAGMA table_info({tabla})")}
+            for col, tipo in columnas.items():
+                if col not in hay:
+                    self.con.execute(f"ALTER TABLE {tabla} ADD COLUMN {col} {tipo}")
+                    if (tabla, col) == ("mensajes", "notificado"):  # lo de antes no se avisa
+                        self.con.execute("UPDATE mensajes SET notificado = 1")
+                    if (tabla, col) == ("mensajes", "leido_at"):
+                        self.con.execute("UPDATE mensajes SET recibido_at = enviado_at, leido_at = enviado_at "
+                                         "WHERE autor = 'jugador' AND leido_por_personaje = 1")
+        self.con.execute("CREATE INDEX IF NOT EXISTS mensajes_aviso ON mensajes(notificado, enviado_at)")
 
     def q(self, sql: str, *args) -> list[sqlite3.Row]:
         with self.cerrojo:
@@ -158,19 +193,39 @@ class DB:
 
     # --- mensajes ----------------------------------------------------------------------------------------------
 
-    def mensaje(self, pid: int, autor: str, texto: str, enviado_at: float | None = None, leido: bool = False) -> int:
+    def mensaje(self, pid: int, autor: str, texto: str, enviado_at: float | None = None, *,
+                recibido_at: float | None = None, perdido: bool = False) -> int:
         ahora = time.time()
-        return self.x("INSERT INTO mensajes (partida_id, autor, texto, creado_at, enviado_at, leido_por_personaje) "
-                      "VALUES (?, ?, ?, ?, ?, ?)", pid, autor, texto, ahora, enviado_at or ahora, int(leido))
+        return self.x("INSERT INTO mensajes (partida_id, autor, texto, creado_at, enviado_at, recibido_at, perdido, "
+                      "notificado) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", pid, autor, texto, ahora, enviado_at or ahora,
+                      recibido_at, int(perdido), int(autor == "jugador"))
 
     def no_leidos(self, pid: int) -> list[sqlite3.Row]:
+        """Lo que el jugador escribió y el personaje aún no ha leído (sin los perdidos: esos no le llegan nunca)."""
         return self.q("SELECT * FROM mensajes WHERE partida_id = ? AND autor = 'jugador' AND leido_por_personaje = 0 "
-                      "ORDER BY id", pid)
+                      "AND perdido = 0 ORDER BY id", pid)
 
-    def marcar_leidos(self, ids: list[int]):
+    def marcar_leidos(self, ids: list[int], ahora: float | None = None):
+        ahora = ahora or time.time()
         with self.cerrojo:
             for i in ids:
-                self.x("UPDATE mensajes SET leido_por_personaje = 1 WHERE id = ?", i)
+                self.x("UPDATE mensajes SET leido_por_personaje = 1, leido_at = ?, "
+                       "recibido_at = COALESCE(recibido_at, ?) WHERE id = ?", ahora, ahora, i)
+
+    def marcar_recibidos(self, pid: int, ahora: float):
+        """Lo pendiente llega al dispositivo del personaje (✓✓)."""
+        self.x("UPDATE mensajes SET recibido_at = ? WHERE partida_id = ? AND autor = 'jugador' AND perdido = 0 "
+               "AND recibido_at IS NULL", ahora, pid)
+
+    # --- ajustes -----------------------------------------------------------------------------------------------
+
+    def ajuste(self, clave: str) -> str | None:
+        f = self.uno("SELECT valor FROM ajustes WHERE clave = ?", clave)
+        return f["valor"] if f else None
+
+    def guardar_ajuste(self, clave: str, valor: str):
+        self.x("INSERT INTO ajustes (clave, valor) VALUES (?, ?) ON CONFLICT(clave) DO UPDATE SET valor = ?",
+               clave, valor, valor)
 
     # --- eventos -----------------------------------------------------------------------------------------------
 

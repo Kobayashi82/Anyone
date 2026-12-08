@@ -15,14 +15,17 @@ Configuración por variables de entorno (en el VPS, /etc/anyone/anyone.conf):
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
+import re
 import time
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from aiohttp import web
 
-from vps import juego
+from vps import juego, webpush
 from vps.db import DB
 from vps.motor import Motor
 from vps.worker_cliente import Worker
@@ -30,6 +33,9 @@ from vps.worker_cliente import Worker
 WEB = Path(__file__).resolve().parent / "web"
 BRIEF_TEXTO_MAX = 300
 MENSAJE_MAX = 2000
+SSE_LATIDO = 15        # segundos sin nada que decir antes de mandar un comentario (y notar si se cerró)
+MARCAS_RECIENTES = 60  # mensajes del jugador cuyas marcas (✓, ✓✓, leído) se mandan en cada actualización
+HHMM = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
 
 log = logging.getLogger("servidor")
 
@@ -62,9 +68,45 @@ def _resumen(db: DB, p: dict, ahora: float) -> dict:
         "actualizada": p["actualizada"],
         "personaje": (p["biblia"] or {}).get("personaje", {}).get("nombre", ""),
         "en_comunicador": bool(e.get("en_comunicador")),
+        "sin_senal": bool(e.get("sin_senal")),
         "escribiendo": escribiendo(db, p["id"], ahora),
+        # Algo de esta partida espera al PC (ya ha fallado al menos un intento)
+        "esperando_pc": db.uno("SELECT 1 FROM eventos WHERE partida_id = ? AND estado = 'pendiente' "
+                               "AND fallo_desde IS NOT NULL", p["id"]) is not None,
         "ultimo": dict(ultimo) if ultimo else None,
     }
+
+
+def marca(f) -> str | None:
+    """La marca de un mensaje del jugador: enviado (✓), recibido (✓✓), leido (✓✓ en color) o perdido."""
+    if f["autor"] != "jugador":
+        return None
+    if f["perdido"]:
+        return "perdido"
+    return "leido" if f["leido_at"] else "recibido" if f["recibido_at"] else "enviado"
+
+
+def estado_partida(db: DB, p: dict, ahora: float, tras: float = 0) -> dict:
+    """Lo que la página necesita de una partida: los mensajes que ya han llegado desde `tras` (la hora de llegada
+    del último que tiene), las marcas de los últimos del jugador y el estado del personaje."""
+    filas = db.q("SELECT * FROM mensajes WHERE partida_id = ? AND enviado_at >= ? AND enviado_at <= ? "
+                 "ORDER BY enviado_at, id", p["id"], tras, ahora)
+    proximo = db.uno("SELECT MIN(enviado_at) AS t FROM mensajes WHERE partida_id = ? AND enviado_at > ?",
+                     p["id"], ahora)
+    recientes = db.q("SELECT * FROM mensajes WHERE partida_id = ? AND autor = 'jugador' ORDER BY id DESC LIMIT ?",
+                     p["id"], MARCAS_RECIENTES)
+    r = _resumen(db, p, ahora)
+    r["mensajes"] = [{"id": f["id"], "autor": f["autor"], "texto": f["texto"], "enviado_at": f["enviado_at"],
+                      "marca": marca(f)} for f in filas]
+    r["marcas"] = {str(f["id"]): marca(f) for f in recientes}
+    r["proximo_en"] = round(proximo["t"] - ahora, 2) if proximo and proximo["t"] else None
+    r["brief"] = p["brief"]
+    canal = (p["biblia"] or {}).get("canal") or {}
+    r["canal"] = {"mecanica": juego.mecanica(p["biblia"]), "limite": juego.limite_caracteres(p["biblia"]),
+                  "tipo": canal.get("tipo", "")}
+    if p["estado"] == "terminada":
+        r["biblia"] = p["biblia"]
+    return r
 
 
 def escribiendo(db: DB, pid: int, ahora: float) -> bool:
@@ -119,35 +161,82 @@ async def nueva_partida(req):
     tono = d.get("tono", "balanced")
     if tono not in ("balanced", "more humor", "more drama"):
         raise web.HTTPBadRequest(text="tono")
+    velocidad = d.get("velocidad", 1)
+    if velocidad not in juego.VELOCIDADES:
+        raise web.HTTPBadRequest(text="velocidad")
     brief = {"texto": str(d.get("texto", "")).strip()[:BRIEF_TEXTO_MAX], "tono": tono,
              "puede_morir": bool(d.get("puede_morir", True)), "duracion_min_dias": minimo,
-             "duracion_max_dias": maximo}
+             "duracion_max_dias": maximo, "velocidad": velocidad, "silencio": _silencio(d.get("silencio"))}
     pid = req.app["db"].nueva_partida(u["id"], brief, idioma="en")
     req.app["motor"].despertar()
     return web.json_response({"id": pid})
 
 
+def _silencio(s) -> dict | None:
+    """{desde, hasta, zona} (horas del jugador en su zona horaria) o None si no quiere silencio."""
+    if s is None or s is False:
+        return None
+    if not isinstance(s, dict) or not HHMM.match(str(s.get("desde", ""))) or not HHMM.match(str(s.get("hasta", ""))):
+        raise web.HTTPBadRequest(text="silencio")
+    try:
+        ZoneInfo(str(s.get("zona", "")))
+    except (ZoneInfoNotFoundError, ValueError):
+        raise web.HTTPBadRequest(text="zona") from None
+    return {"desde": s["desde"], "hasta": s["hasta"], "zona": s["zona"]}
+
+
+def _tras(valor) -> float:
+    try:
+        return float(valor or 0)
+    except ValueError:
+        return 0.0
+
+
 async def ver_partida(req):
     p = partida_del_usuario(req)
-    db: DB = req.app["db"]
-    ahora = time.time()
     # «tras»: la hora de llegada del último mensaje que ya tiene la página (por hora, no por id: un mensaje del
     # personaje que llega con retraso puede tener un id menor que uno del jugador escrito después)
+    return web.json_response(estado_partida(req.app["db"], p, time.time(), _tras(req.query.get("tras"))))
+
+
+async def eventos_partida(req):
+    """SSE: la página abierta recibe los mensajes en cuanto llegan, «escribiendo…», las marcas y el estado.
+    La página lo cierra al ocultarse: mientras está abierto, la partida cuenta como «mirada» y no hay Web Push."""
+    p = partida_del_usuario(req)
+    db: DB = req.app["db"]
+    bus = req.app["motor"].bus
+    pid = p["id"]
+    resp = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-cache",
+                                       "X-Accel-Buffering": "no"})
+    await resp.prepare(req)
+    cola = bus.suscribir(pid)
+    tras = _tras(req.headers.get("Last-Event-ID") or req.query.get("tras"))
+    enviados: set[int] = set()
+    ultimo = None
     try:
-        tras = float(req.query.get("tras", 0))
-    except ValueError:
-        tras = 0.0
-    filas = db.q("SELECT id, autor, texto, enviado_at FROM mensajes WHERE partida_id = ? AND enviado_at >= ? "
-                 "AND enviado_at <= ? AND autor != 'sistema' ORDER BY enviado_at, id", p["id"], tras, ahora)
-    proximo = db.uno("SELECT MIN(enviado_at) AS t FROM mensajes WHERE partida_id = ? AND enviado_at > ?",
-                     p["id"], ahora)
-    r = _resumen(db, p, ahora)
-    r["mensajes"] = [dict(f) for f in filas]
-    r["proximo_en"] = round(proximo["t"] - ahora, 1) if proximo and proximo["t"] else None
-    r["brief"] = p["brief"]
-    if p["estado"] == "terminada":
-        r["biblia"] = p["biblia"]
-    return web.json_response(r)
+        while True:
+            ahora = time.time()
+            d = estado_partida(db, db.partida(pid), ahora, tras)
+            d["mensajes"] = [m for m in d["mensajes"] if m["id"] not in enviados]
+            d["pc"] = req.app["motor"].pc["estado"]
+            clave = json.dumps({k: v for k, v in d.items() if k not in ("mensajes", "proximo_en")}, sort_keys=True)
+            if d["mensajes"] or clave != ultimo:
+                for m in d["mensajes"]:
+                    enviados.add(m["id"])
+                    tras = max(tras, m["enviado_at"])
+                await resp.write(f"id: {tras}\ndata: {json.dumps(d, ensure_ascii=False)}\n\n".encode())
+                ultimo = clave
+            espera = SSE_LATIDO if d["proximo_en"] is None else min(SSE_LATIDO, max(0.05, d["proximo_en"]))
+            try:
+                await asyncio.wait_for(cola.get(), espera)
+            except asyncio.TimeoutError:
+                if espera == SSE_LATIDO:
+                    await resp.write(b": latido\n\n")
+    except (ConnectionResetError, ConnectionError):
+        pass
+    finally:
+        bus.baja(pid, cola)
+    return resp
 
 
 async def escribir(req):
@@ -158,9 +247,10 @@ async def escribir(req):
     texto = str(d.get("texto", "")).strip()
     if not texto or len(texto) > MENSAJE_MAX:
         raise web.HTTPBadRequest(text="texto")
-    mid = juego.mensaje_jugador(req.app["db"], p["id"], texto)
+    ids = juego.mensaje_jugador(req.app["db"], p["id"], texto)
     req.app["motor"].despertar()
-    return web.json_response({"id": mid})
+    req.app["motor"].bus.publicar(p["id"])
+    return web.json_response({"ids": ids})
 
 
 async def terminar(req):
@@ -169,11 +259,77 @@ async def terminar(req):
     db: DB = req.app["db"]
     db.guardar_partida(p["id"], estado="terminada", terminada=time.time())
     db.x("UPDATE eventos SET estado = 'cancelado' WHERE partida_id = ? AND estado = 'pendiente'", p["id"])
+    req.app["motor"].bus.publicar(p["id"])
     return web.json_response({"ok": True})
 
 
+# --- avisos (Web Push) ---------------------------------------------------------------------------------------------
+
+async def push_estado(req):
+    u = usuario(req)
+    n = req.app["db"].uno("SELECT COUNT(*) AS n FROM suscripciones WHERE usuario_id = ?", u["id"])["n"]
+    return web.json_response({"clave": req.app["motor"].vapid.publica, "suscripciones": n})
+
+
+async def push_suscribir(req):
+    u = usuario(req)
+    d = await req.json()
+    try:
+        endpoint, p256dh, auth = str(d["endpoint"]), str(d["keys"]["p256dh"]), str(d["keys"]["auth"])
+    except (KeyError, TypeError):
+        raise web.HTTPBadRequest(text="suscripción") from None
+    if not endpoint.startswith("https://") or len(endpoint) > 1000 or len(webpush.deb64(p256dh)) != 65:
+        raise web.HTTPBadRequest(text="suscripción")
+    req.app["db"].x("INSERT INTO suscripciones (usuario_id, endpoint, p256dh, auth, creado) VALUES (?, ?, ?, ?, ?) "
+                    "ON CONFLICT(endpoint) DO UPDATE SET usuario_id = excluded.usuario_id, p256dh = excluded.p256dh, "
+                    "auth = excluded.auth", u["id"], endpoint, p256dh, auth, time.time())
+    return web.json_response({"ok": True})
+
+
+async def push_baja(req):
+    u = usuario(req)
+    d = await req.json()
+    req.app["db"].x("DELETE FROM suscripciones WHERE usuario_id = ? AND endpoint = ?", u["id"], str(d.get("endpoint")))
+    return web.json_response({"ok": True})
+
+
+async def push_probar(req):
+    u = usuario(req)
+    db: DB = req.app["db"]
+    vapid = req.app["motor"].vapid
+    es = u["idioma_ui"] == "es"
+    datos = {"partida": 0, "titulo": "Anyone?", "url": "#/",
+             "texto": "Los avisos funcionan." if es else "Notifications work."}
+
+    def enviar() -> int:
+        n = 0
+        for s in db.q("SELECT * FROM suscripciones WHERE usuario_id = ?", u["id"]):
+            try:
+                webpush.enviar(vapid, dict(s), datos)
+                n += 1
+            except webpush.Caducada:
+                db.x("DELETE FROM suscripciones WHERE id = ?", s["id"])
+            except Exception as e:  # noqa: BLE001
+                log.warning("push de prueba: %s", e)
+        return n
+    return web.json_response({"enviados": await asyncio.to_thread(enviar)})
+
+
+# --- página --------------------------------------------------------------------------------------------------------
+
 async def inicio(req):
     return web.FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+async def trabajador(req):
+    """El service worker va en la raíz de la página (su alcance es la carpeta donde está)."""
+    return web.FileResponse(WEB / "sw.js", headers={"Cache-Control": "no-cache",
+                                                    "Content-Type": "text/javascript; charset=utf-8"})
+
+
+async def manifiesto(req):
+    return web.FileResponse(WEB / "manifest.webmanifest", headers={"Cache-Control": "no-cache",
+                                                                   "Content-Type": "application/manifest+json"})
 
 
 # --- arranque ------------------------------------------------------------------------------------------------------
@@ -187,21 +343,29 @@ def crear_app(db: DB, llms: dict, prefijos: tuple[str, ...] = ("",)) -> web.Appl
     for p in prefijos:
         p = p.rstrip("/")
         app.router.add_get(p + "/", inicio)
+        app.router.add_get(p + "/sw.js", trabajador)
+        app.router.add_get(p + "/manifest.webmanifest", manifiesto)
         app.router.add_get(p + "/api/yo", yo)
         app.router.add_post(p + "/api/yo/idioma", idioma_ui)
         app.router.add_get(p + "/api/pc", estado_pc)
         app.router.add_get(p + "/api/partidas", partidas)
         app.router.add_post(p + "/api/partidas", nueva_partida)
         app.router.add_get(p + "/api/partidas/{id}", ver_partida)
+        app.router.add_get(p + "/api/partidas/{id}/eventos", eventos_partida)
+        app.router.add_get(p + "/api/push", push_estado)
+        app.router.add_post(p + "/api/push", push_suscribir)
+        app.router.add_post(p + "/api/push/baja", push_baja)
+        app.router.add_post(p + "/api/push/probar", push_probar)
         app.router.add_post(p + "/api/partidas/{id}/mensajes", escribir)
         app.router.add_post(p + "/api/partidas/{id}/terminar", terminar)
         app.router.add_static(p + "/static/", WEB, append_version=False)
 
     async def arrancar(app):
-        app["tarea"] = asyncio.create_task(app["motor"].bucle())
+        app["tareas"] = [asyncio.create_task(app["motor"].bucle()), asyncio.create_task(app["motor"].vigilar())]
 
     async def parar(app):
-        app["tarea"].cancel()
+        for t in app["tareas"]:
+            t.cancel()
 
     app.on_startup.append(arrancar)
     app.on_cleanup.append(parar)
@@ -219,7 +383,7 @@ def main():
     prefijo = os.environ.get("ANYONE_PREFIJO", "").rstrip("/")
     app = crear_app(DB(ruta_db), llms, ("", prefijo) if prefijo else ("",))
     web.run_app(app, host=os.environ.get("ANYONE_HOST", "127.0.0.1"), port=int(os.environ.get("ANYONE_PUERTO", 4040)),
-                access_log=None)
+                access_log=None, shutdown_timeout=5)
 
 
 if __name__ == "__main__":

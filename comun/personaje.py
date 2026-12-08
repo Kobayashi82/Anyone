@@ -23,7 +23,7 @@ def ficha(biblia: dict, idioma: str = "en") -> str:
                      sabe=_lista(p["sabe"], "-"))
 
 
-def mensajes_turno(partida: dict, suceso: str, idioma: str = "en") -> list[dict]:
+def mensajes_turno(partida: dict, suceso: str, idioma: str = "en", mecanica: str = "") -> list[dict]:
     b, e, m = partida["biblia"], partida["estado"], partida["memoria"]
     tx = prompts.textos(idioma)
     p = b["personaje"]
@@ -48,6 +48,8 @@ def mensajes_turno(partida: dict, suceso: str, idioma: str = "en") -> list[dict]
         papel=b["papel_jugador"],
         conversacion=conversacion(partida, idioma),
         suceso=suceso)
+    if mecanica == "mensajes":
+        usuario += "\n" + tx["dispositivo_encendido"]
     return [{"role": "system", "content": sistema}, {"role": "user", "content": usuario}]
 
 
@@ -61,12 +63,14 @@ def conversacion(partida: dict, idioma: str = "en", ultimos: int = MENSAJES_EN_C
     return "\n".join(lineas) or tx["sin_conversacion"]
 
 
-def turno(llm, partida: dict, suceso: str, idioma: str = "en"):
-    """Pide un turno al Personaje y lo aplica a la partida. Devuelve el resultado del llm."""
+def turno(llm, partida: dict, suceso: str, idioma: str = "en", mecanica: str = ""):
+    """Pide un turno al Personaje y lo aplica a la partida. Devuelve el resultado del llm.
+    mecanica: la del canal; con «mensajes», al irse dice si deja el dispositivo encendido (recibe mensajes)."""
     e = partida["estado"]
     limite = (partida["biblia"].get("canal") or {}).get("limite_caracteres") or 0
-    esquema = esquemas.respuesta_personaje(list(e["recursos"]), e["inventario"], limite)
-    r = idioma_mod.llamar(llm, mensajes_turno(partida, suceso, idioma), esquema, idioma,
+    esquema = esquemas.respuesta_personaje(list(e["recursos"]), e["inventario"], limite,
+                                           dispositivo=mecanica == "mensajes")
+    r = idioma_mod.llamar(llm, mensajes_turno(partida, suceso, idioma, mecanica), esquema, idioma,
                           prompts.textos(idioma)["recordatorio_idioma"],
                           texto_de=lambda d: " ".join(m["texto"] for m in d.get("mensajes", [])),
                           pensar=False, nombre="personaje", max_tokens=1500)

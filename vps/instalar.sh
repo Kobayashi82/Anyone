@@ -9,7 +9,7 @@ DESTINO=/opt/anyone
 DATOS=/var/lib/anyone
 CONF=/etc/anyone/anyone.conf
 
-apk add --quiet python3 py3-aiohttp
+apk add --quiet python3 py3-aiohttp py3-cryptography tzdata
 
 if ! id anyone >/dev/null 2>&1; then
 	adduser -S -D -H -h "$DATOS" -s /sbin/nologin -G nogroup anyone

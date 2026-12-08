@@ -1,6 +1,7 @@
 'use strict'
 // Anyone: lista de partidas, nueva partida y chat. Textos en español dentro de t('…'); el inglés, en EN.
-// Rutas por hash: #/ (lista), #/nueva, #/p/<id>. Se consulta al servidor cada pocos segundos (SSE en la fase 2).
+// Rutas por hash: #/ (lista), #/nueva, #/p/<id>. El chat recibe todo por SSE (api/partidas/<id>/eventos) mientras
+// la página está visible; oculta, lo cierra y los mensajes llegan como aviso (Web Push) si están activados.
 
 const EN = {
   'Tus partidas': 'Your games',
@@ -12,22 +13,45 @@ const EN = {
   'Sorpréndeme. Por ejemplo: algo en el mar, con algo de misterio…': 'Surprise me. For example: something at sea, with some mystery…',
   'Tono': 'Tone', 'Equilibrado': 'Balanced', 'Más humor': 'More humor', 'Más drama': 'More drama',
   'El personaje puede morir': 'The character can die',
+  'Velocidad del tiempo': 'Speed of time', 'Tiempo real': 'Real time',
+  'Si se va una hora, a 2× vuelve en media hora de las tuyas.': 'If they leave for an hour, at 2× they are back in half an hour of yours.',
+  'Horas de silencio (no te escribe por su cuenta)': "Quiet hours (they won't text you on their own)",
+  'desde': 'from', 'hasta': 'to',
   'Duración (días de tiempo real)': 'Length (days of real time)', 'mínimo': 'minimum', 'máximo': 'maximum',
   'Cancelar': 'Cancel', 'Empezar': 'Start', 'Escribe…': 'Write…',
   'Abandonar la partida': 'Abandon the game',
   '¿Abandonar esta partida? No se puede deshacer.': 'Abandon this game? This cannot be undone.',
   'Creando la historia…': 'Creating the story…',
   'Inventando a alguien que necesita ayuda. Tarda un par de minutos.': 'Making up someone who needs help. It takes a couple of minutes.',
+  'Esperando a que el PC esté libre para crear la historia.': 'Waiting for the PC to be free to create the story.',
   'en el comunicador': 'at the communicator', 'no está en el comunicador': 'away from the communicator',
+  'sin señal': 'no signal',
   'escribiendo…': 'typing…', 'terminada': 'ended', 'error al crearla': 'failed to create',
   'No está en el comunicador: leerá tus mensajes cuando vuelva.': "Away from the communicator: they'll read your messages when they're back.",
+  'No está escuchando: lo que escribas ahora no le llegará.': "Nobody is listening: what you write now won't reach them.",
+  'Se ha cortado la señal. Le llegará lo que escribas cuando vuelva.': "The signal dropped. What you write will reach them when it's back.",
+  'Se ha cortado la señal': 'The signal dropped',
   'La partida ha terminado.': 'The game has ended.',
   'No se pudo crear la historia. Prueba con otra partida.': "The story couldn't be created. Try another game.",
   'PC disponible': 'PC available', 'PC apagado o sin conexión': 'PC off or unreachable',
   'PC ocupado (juego o GPU en uso)': 'PC busy (game or GPU in use)', 'PC con errores': 'PC with errors',
   'Estado del PC desconocido': 'PC status unknown',
   'La respuesta llegará cuando el PC esté libre.': 'The answer will arrive when the PC is free.',
+  'nadie escuchaba': 'nobody was listening',
+  'enviado': 'sent', 'recibido': 'delivered', 'leído': 'read',
+  'Los mensajes largos se parten en trozos de': 'Long messages are split into pieces of', 'caracteres': 'characters',
   'ayer': 'yesterday', 'Tú': 'You', 'No se pudo enviar': "Couldn't send", 'Error': 'Error',
+  'Activa los avisos para enterarte cuando te escriba.': 'Turn on notifications to know when they text you.',
+  'Activar avisos': 'Turn on notifications', 'Avisos activados en este dispositivo.': 'Notifications on for this device.',
+  'Desactivar': 'Turn off', 'Probar': 'Test',
+  'Los avisos están bloqueados para esta página: actívalos en los ajustes del navegador.':
+    'Notifications are blocked for this page: allow them in the browser settings.',
+  'Para recibir avisos, abre Anyone en su propia pestaña.': 'To get notifications, open Anyone in its own tab.',
+  'Abrir': 'Open',
+  'En iPhone, los avisos solo funcionan con la página añadida a la pantalla de inicio.':
+    'On iPhone, notifications only work with the page added to the home screen.',
+  'Enviado. Debería llegar en unos segundos.': 'Sent. It should arrive in a few seconds.',
+  'No hay ningún dispositivo con avisos.': 'No device has notifications on.',
 }
 
 let idioma = localStorage.getItem('anyone-idioma') || (navigator.language.startsWith('es') ? 'es' : 'en')
@@ -68,14 +92,14 @@ const PC_TEXTO = {
   error: 'PC con errores', desconocido: 'Estado del PC desconocido',
 }
 let estadoPc = 'desconocido'
+function ponerPc(estado) {
+  estadoPc = estado
+  const el = $('#pc')
+  el.className = 'pc ' + estado
+  el.title = t(PC_TEXTO[estado] || estado)
+}
 async function pc() {
-  try {
-    const d = await api('pc')
-    estadoPc = d.pc.estado
-    const el = $('#pc')
-    el.className = 'pc ' + estadoPc
-    el.title = t(PC_TEXTO[estadoPc] || estadoPc)
-  } catch { /* sin conexión: se reintenta */ }
+  try { ponerPc((await api('pc')).pc.estado) } catch { /* sin conexión: se reintenta */ }
 }
 
 // --- vistas ----------------------------------------------------------------------------------------------------
@@ -90,6 +114,7 @@ function mostrar(vista) {
   $('#cabecera-chat').hidden = vista !== 'chat'
   $('#menu').hidden = vista !== 'chat'
   clearTimeout(temporizador)
+  if (vista !== 'chat') cerrarCanal()
 }
 
 function estadoPartida(p) {
@@ -97,12 +122,17 @@ function estadoPartida(p) {
   if (p.estado === 'terminada') return ['terminada', '']
   if (p.estado === 'error') return ['error al crearla', '']
   if (p.escribiendo) return ['escribiendo…', 'escribe']
+  if (p.sin_senal) return ['sin señal', '']
   return p.en_comunicador ? ['en el comunicador', 'vivo'] : ['no está en el comunicador', '']
 }
+
+const SISTEMA = { sin_senal: 'Se ha cortado la señal' }
+const textoMensaje = (m) => (m.autor === 'sistema' ? t(SISTEMA[m.texto] || m.texto) : m.texto)
 
 async function vistaLista() {
   mostrar('lista')
   partidaAbierta = null
+  avisos()
   let lista = []
   try { lista = await api('partidas') } catch (e) { console.error(e) }
   const cont = $('#lista')
@@ -118,7 +148,7 @@ async function vistaLista() {
     b.querySelector('.cuando').textContent = p.ultimo ? hora(p.ultimo.enviado_at) : ''
     b.querySelector('.nombre').textContent = p.personaje
     b.querySelector('.chip').textContent = t(estado)
-    b.querySelector('.ultimo').textContent = p.ultimo ? (p.ultimo.autor === 'jugador' ? t('Tú') + ': ' : '') + p.ultimo.texto : ''
+    b.querySelector('.ultimo').textContent = p.ultimo ? (p.ultimo.autor === 'jugador' ? t('Tú') + ': ' : '') + textoMensaje(p.ultimo) : ''
     b.onclick = () => { location.hash = '#/p/' + p.id }
     cont.append(b)
   }
@@ -126,15 +156,23 @@ async function vistaLista() {
   temporizador = setTimeout(vistaLista, 8000)
 }
 
+// --- nueva partida ---------------------------------------------------------------------------------------------
+
 function vistaNueva() {
   mostrar('nueva')
   $('#form-nueva').reset()
-  document.querySelectorAll('#tono button').forEach((b, i) => b.classList.toggle('activo', i === 0))
+  for (const id of ['#tono', '#velocidad']) {
+    document.querySelectorAll(id + ' button').forEach((b, i) => b.classList.toggle('activo', i === 0))
+  }
+  $('#horas-silencio').hidden = false
 }
 
-$('#tono').onclick = (e) => {
-  if (e.target.dataset.v) document.querySelectorAll('#tono button').forEach((b) => b.classList.toggle('activo', b === e.target))
+for (const id of ['#tono', '#velocidad']) {
+  $(id).onclick = (e) => {
+    if (e.target.dataset.v) document.querySelectorAll(id + ' button').forEach((b) => b.classList.toggle('activo', b === e.target))
+  }
 }
+$('#form-nueva').silencio.onchange = (e) => { $('#horas-silencio').hidden = !e.target.checked }
 
 $('#form-nueva').onsubmit = async (e) => {
   e.preventDefault()
@@ -146,6 +184,11 @@ $('#form-nueva').onsubmit = async (e) => {
       method: 'POST',
       body: {
         texto: f.texto.value, tono: $('#tono .activo').dataset.v, puede_morir: f.puede_morir.checked,
+        velocidad: +$('#velocidad .activo').dataset.v,
+        silencio: f.silencio.checked ? {
+          desde: f.silencio_desde.value, hasta: f.silencio_hasta.value,
+          zona: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+        } : null,
         duracion_min_dias: +f.duracion_min_dias.value, duracion_max_dias: +f.duracion_max_dias.value,
       },
     })
@@ -161,53 +204,102 @@ $('#cancelar-nueva').onclick = () => { location.hash = '#/' }
 // --- chat ------------------------------------------------------------------------------------------------------
 
 let tras = 0              // hora de llegada del último mensaje mostrado
-let vistos = new Set()    // ids ya mostrados (la consulta repite los de la misma hora)
+let vistos = new Map()    // id → elemento (la consulta repite los de la misma hora; las marcas cambian)
 let ultimoAutor = null
+let canal = null          // EventSource abierto
+let partida = null        // lo último que se sabe de la partida abierta
+
+const MARCAS = { enviado: '✓', recibido: '✓✓', leido: '✓✓' }
+const MARCAS_TITULO = { enviado: 'enviado', recibido: 'recibido', leido: 'leído' }
+
+function ponerMarca(el, marca) {
+  const span = el.querySelector('.marca')
+  if (!span || !marca || span.dataset.m === marca) return
+  span.dataset.m = marca
+  span.className = 'marca ' + marca
+  span.textContent = marca === 'perdido' ? t('nadie escuchaba') : MARCAS[marca]
+  span.title = MARCAS_TITULO[marca] ? t(MARCAS_TITULO[marca]) : ''
+  el.classList.toggle('perdido', marca === 'perdido')
+}
 
 function añadirMensaje(m) {
   const cont = $('#mensajes')
   const d = document.createElement('div')
   d.className = `msg ${m.autor}` + (ultimoAutor && ultimoAutor !== m.autor ? ' otro-autor' : '')
-  d.textContent = m.texto
+  d.textContent = textoMensaje(m)
   const h = document.createElement('span')
   h.className = 'hora'
   h.textContent = hora(m.enviado_at)
-  d.append(h)
+  if (m.autor === 'jugador') {
+    const marca = document.createElement('span')
+    marca.className = 'marca'
+    h.append(marca)
+  }
+  if (m.autor !== 'sistema') d.append(h)
   cont.append(d)
+  ponerMarca(d, m.marca)
   ultimoAutor = m.autor
+  return d
 }
 
-async function vistaChat(id) {
-  if (partidaAbierta !== id) {
-    mostrar('chat')
-    partidaAbierta = id
-    tras = 0
-    vistos = new Set()
-    ultimoAutor = null
-    $('#mensajes').replaceChildren()
-    $('#chat-nombre').textContent = ''
-    $('#chat-sub').textContent = ''
+function cerrarCanal() {
+  if (canal) { canal.close(); canal = null }
+}
+
+function abrirCanal(id) {
+  cerrarCanal()
+  if (document.hidden) return
+  canal = new EventSource(`api/partidas/${id}/eventos?tras=${tras}`)
+  canal.onmessage = (e) => { if (partidaAbierta === id) pintarChat(id, JSON.parse(e.data)) }
+  canal.onerror = () => {
+    // El navegador reintenta solo; si lo dio por perdido (p. ej. tras el login de Authelia), se reabre
+    if (canal && canal.readyState === EventSource.CLOSED) {
+      clearTimeout(temporizador)
+      temporizador = setTimeout(() => { if (partidaAbierta === id) abrirCanal(id) }, 5000)
+    }
   }
-  clearTimeout(temporizador)
-  let p
-  try {
-    p = await api(`partidas/${id}?tras=${tras}`)
-  } catch (e) {
-    temporizador = setTimeout(() => vistaChat(id), 5000)
-    return
-  }
-  if (partidaAbierta !== id) return
+}
+
+document.addEventListener('visibilitychange', () => {
+  // Oculta: se cierra el canal y el servidor manda los mensajes como aviso. Visible: se reabre.
+  if (partidaAbierta === null) return
+  if (document.hidden) cerrarCanal()
+  else abrirCanal(partidaAbierta)
+})
+
+function vistaChat(id) {
+  mostrar('chat')
+  partidaAbierta = id
+  partida = null
+  tras = 0
+  vistos = new Map()
+  ultimoAutor = null
+  $('#mensajes').replaceChildren()
+  $('#chat-nombre').textContent = ''
+  $('#chat-sub').textContent = ''
+  $('#aviso-chat').hidden = true
+  $('#escribiendo').hidden = true
+  $('#redactar').hidden = true
+  abrirCanal(id)
+}
+
+function pintarChat(id, p) {
+  partida = p
   const cont = $('#mensajes')
   const abajo = cont.scrollHeight - cont.scrollTop - cont.clientHeight < 80
   let nuevos = 0
   for (const m of p.mensajes) {
     if (vistos.has(m.id)) continue
-    vistos.add(m.id)
-    añadirMensaje(m)
+    vistos.set(m.id, añadirMensaje(m))
     tras = Math.max(tras, m.enviado_at)
     nuevos++
   }
+  for (const [mid, marca] of Object.entries(p.marcas || {})) {
+    const el = vistos.get(+mid)
+    if (el) ponerMarca(el, marca)
+  }
   if (abajo || nuevos) cont.scrollTop = cont.scrollHeight
+  if (p.pc) ponerPc(p.pc)
 
   $('#chat-nombre').textContent = p.personaje || p.titulo || t('Creando la historia…')
   const [estado] = estadoPartida(p)
@@ -215,18 +307,20 @@ async function vistaChat(id) {
   $('#escribiendo').hidden = !p.escribiendo
 
   let aviso = ''
-  if (p.estado === 'creando') aviso = t('Inventando a alguien que necesita ayuda. Tarda un par de minutos.')
-  else if (p.estado === 'terminada') aviso = t('La partida ha terminado.')
+  if (p.estado === 'creando') {
+    aviso = p.esperando_pc ? t('Esperando a que el PC esté libre para crear la historia.')
+      : t('Inventando a alguien que necesita ayuda. Tarda un par de minutos.')
+  } else if (p.estado === 'terminada') aviso = t('La partida ha terminado.')
   else if (p.estado === 'error') aviso = t('No se pudo crear la historia. Prueba con otra partida.')
-  else if (!p.en_comunicador) aviso = t('No está en el comunicador: leerá tus mensajes cuando vuelva.')
-  else if (estadoPc === 'apagado' || estadoPc === 'ocupado') aviso = t('La respuesta llegará cuando el PC esté libre.')
+  else if (p.sin_senal) aviso = p.canal.mecanica === 'directo' ? t('No está escuchando: lo que escribas ahora no le llegará.')
+    : t('Se ha cortado la señal. Le llegará lo que escribas cuando vuelva.')
+  else if (!p.en_comunicador) aviso = p.canal.mecanica === 'directo' ? t('No está escuchando: lo que escribas ahora no le llegará.')
+    : t('No está en el comunicador: leerá tus mensajes cuando vuelva.')
+  else if (p.esperando_pc || estadoPc === 'apagado' || estadoPc === 'ocupado') aviso = t('La respuesta llegará cuando el PC esté libre.')
   $('#aviso-chat').textContent = aviso
   $('#aviso-chat').hidden = !aviso
   $('#redactar').hidden = p.estado !== 'activa'
-
-  // Más rápido mientras escribe o con mensajes a punto de llegar
-  const pronto = p.escribiendo || p.estado === 'creando' || (p.proximo_en !== null && p.proximo_en < 10)
-  temporizador = setTimeout(() => vistaChat(id), pronto ? 1500 : 4000)
+  contar()
 }
 
 $('#redactar').onsubmit = async (e) => {
@@ -236,13 +330,26 @@ $('#redactar').onsubmit = async (e) => {
   if (!texto || !partidaAbierta) return
   caja.value = ''
   ajustarCaja()
+  contar()
   try {
     await api(`partidas/${partidaAbierta}/mensajes`, { method: 'POST', body: { texto } })
-    vistaChat(partidaAbierta)
   } catch (err) {
     caja.value = texto
+    contar()
     alert(t('No se pudo enviar') + ': ' + err.message)
   }
+}
+
+function contar() {
+  // Con límite de caracteres del canal (SMS, buscapersonas…): contador; lo que pase se parte en trozos
+  const limite = partida?.canal?.limite || 0
+  const el = $('#contador')
+  const n = $('#texto').value.length
+  el.hidden = !limite || !n
+  if (!limite) return
+  el.textContent = n <= limite ? `${n}/${limite}` : `${n}/${limite} · ${Math.ceil(n / limite)}×`
+  el.classList.toggle('pasado', n > limite)
+  el.title = `${t('Los mensajes largos se parten en trozos de')} ${limite} ${t('caracteres')}`
 }
 
 function ajustarCaja() {
@@ -250,7 +357,7 @@ function ajustarCaja() {
   c.style.height = 'auto'
   c.style.height = Math.min(c.scrollHeight, 140) + 'px'
 }
-$('#texto').addEventListener('input', ajustarCaja)
+$('#texto').addEventListener('input', () => { ajustarCaja(); contar() })
 $('#texto').addEventListener('keydown', (e) => {
   // Intro envía en escritorio; Mayús+Intro, salto de línea. En el móvil, el botón.
   if (e.key === 'Enter' && !e.shiftKey && matchMedia('(pointer: fine)').matches) {
@@ -258,6 +365,98 @@ $('#texto').addEventListener('keydown', (e) => {
     $('#redactar').requestSubmit()
   }
 })
+
+// --- avisos (Web Push) -----------------------------------------------------------------------------------------
+
+const enMarco = window.top !== window.self
+const hayPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+let registro = null
+
+function claveBytes(b64) {
+  const s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - b64.length % 4) % 4))
+  return Uint8Array.from(s, (c) => c.charCodeAt(0))
+}
+
+async function avisos() {
+  const caja = $('#avisos')
+  const texto = $('#avisos-texto')
+  const boton = $('#avisos-boton')
+  const probar = $('#avisos-probar')
+  probar.hidden = true
+  if (enMarco) {
+    // Dentro del hub (iframe) el navegador no deja pedir permiso: hay que abrirla aparte
+    texto.textContent = t('Para recibir avisos, abre Anyone en su propia pestaña.')
+    boton.textContent = t('Abrir')
+    boton.onclick = () => window.open(location.href, '_blank')
+    caja.hidden = false
+    return
+  }
+  if (!hayPush) {
+    const ios = /iPhone|iPad/.test(navigator.userAgent)
+    caja.hidden = !ios
+    texto.textContent = t('En iPhone, los avisos solo funcionan con la página añadida a la pantalla de inicio.')
+    boton.hidden = true
+    return
+  }
+  boton.hidden = false
+  caja.hidden = false
+  if (Notification.permission === 'denied') {
+    texto.textContent = t('Los avisos están bloqueados para esta página: actívalos en los ajustes del navegador.')
+    boton.hidden = true
+    return
+  }
+  registro = registro || await navigator.serviceWorker.register('sw.js').catch(() => null)
+  const sus = registro && await registro.pushManager.getSubscription()
+  if (sus && Notification.permission === 'granted') {
+    texto.textContent = t('Avisos activados en este dispositivo.')
+    boton.textContent = t('Desactivar')
+    boton.onclick = desactivarAvisos
+    probar.hidden = false
+  } else {
+    texto.textContent = t('Activa los avisos para enterarte cuando te escriba.')
+    boton.textContent = t('Activar avisos')
+    boton.onclick = activarAvisos
+  }
+}
+
+async function activarAvisos() {
+  try {
+    if (await Notification.requestPermission() !== 'granted') return avisos()
+    registro = registro || await navigator.serviceWorker.register('sw.js')
+    await navigator.serviceWorker.ready
+    const { clave } = await api('push')
+    const sus = await registro.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: claveBytes(clave) })
+    await api('push', { method: 'POST', body: sus.toJSON() })
+  } catch (err) {
+    alert(t('Error') + ': ' + err.message)
+  }
+  avisos()
+}
+
+async function desactivarAvisos() {
+  const sus = registro && await registro.pushManager.getSubscription()
+  if (sus) {
+    await api('push/baja', { method: 'POST', body: { endpoint: sus.endpoint } }).catch(() => {})
+    await sus.unsubscribe()
+  }
+  avisos()
+}
+
+$('#avisos-probar').onclick = async () => {
+  const { enviados } = await api('push/probar', { method: 'POST' })
+  alert(t(enviados ? 'Enviado. Debería llegar en unos segundos.' : 'No hay ningún dispositivo con avisos.'))
+}
+
+if (hayPush && !enMarco) {
+  navigator.serviceWorker.register('sw.js').then((r) => { registro = r }).catch(() => {})
+  // Si el aviso se pulsa con la página ya abierta y el navegador no deja navegar desde el service worker
+  navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.ir) location.href = e.data.ir })
+  // Si el navegador renovó la suscripción, se vuelve a mandar (el servidor la actualiza por endpoint)
+  navigator.serviceWorker.ready.then(async (r) => {
+    const sus = await r.pushManager.getSubscription()
+    if (sus && Notification.permission === 'granted') api('push', { method: 'POST', body: sus.toJSON() }).catch(() => {})
+  })
+}
 
 // --- menú y navegación -------------------------------------------------------------------------------------------
 
@@ -268,7 +467,6 @@ $('#abandonar').onclick = async () => {
   $('#hoja').hidden = true
   if (!partidaAbierta || !confirm(t('¿Abandonar esta partida? No se puede deshacer.'))) return
   await api(`partidas/${partidaAbierta}/terminar`, { method: 'POST' })
-  vistaChat(partidaAbierta)
 }
 $('#atras').onclick = () => { location.hash = '#/' }
 $('#nueva').onclick = () => { location.hash = '#/nueva' }
@@ -285,12 +483,17 @@ function ruta() {
   const h = location.hash
   const m = h.match(/^#\/p\/(\d+)$/)
   if (m) return vistaChat(+m[1])
+  partidaAbierta = null
   if (h === '#/nueva') return vistaNueva()
   vistaLista()
 }
-addEventListener('hashchange', () => { partidaAbierta = null; ruta() })
+addEventListener('hashchange', ruta)
 
 aplicarTextos()
+api('yo').then((u) => {
+  // El idioma de los avisos lo decide el servidor con el de la interfaz: que coincida con el de esta página
+  if (u.idioma_ui !== idioma) api('yo/idioma', { method: 'POST', body: { idioma_ui: idioma } }).catch(() => {})
+}).catch(() => {})
 pc()
-setInterval(pc, 15000)
+setInterval(() => { if (partidaAbierta === null) pc() }, 15000)
 ruta()
