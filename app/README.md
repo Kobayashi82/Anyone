@@ -49,10 +49,11 @@ se actualizan desde ahí.
 1. Abre `https://anyone.kobayashi82.net/app/` en el móvil, descarga el APK y ábrelo. Android pedirá permitir
    instalar apps de esa fuente.
 2. Entra con tu usuario y contraseña.
-3. En la lista de partidas, pulsa **Activar avisos**. «Probar» manda uno de prueba.
+3. Pulsa **Activar avisos**, en la lista o en Ajustes (el engranaje). «Probar» manda uno de prueba.
 4. **Xiaomi (MIUI)**: Ajustes → Aplicaciones → Anyone? → *Inicio automático* activado y *Ahorro de batería: Sin
-   restricciones*. Sin eso, al quitar la app de recientes MIUI la detiene y los avisos no llegan hasta abrirla. El
-   botón «Ajustes» de los avisos abre esa ficha.
+   restricciones*. Sin eso, al quitar la app de recientes MIUI la detiene y los avisos no llegan hasta abrirla. En la
+   app, Ajustes → App → «Ajustes de Android» abre esa ficha.
+5. Las versiones siguientes se instalan desde la propia app; esta primera instalación es la única a mano.
 
 ## Probar contra un servidor local
 
