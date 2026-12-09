@@ -529,6 +529,11 @@ Las reglas que aplica el código están en `comun/reglas.py`; el Director (`comu
 2. Cola justa (round robin) con prioridades.
 3. Límites de contenido para otros usuarios.
 
+### Borrar y compartir partidas (hecho 9-dic)
+- **Borrar**: menú ⋯ del chat → «Borrar la partida» (con confirmación). `DELETE api/partidas/<id>` quita mensajes, eventos, tiradas, retos y la partida; su continuación, si la hay, se queda sin «anterior». Un evento que llegue de una partida borrada no hace nada.
+- **Compartir**: menú ⋯ → «Compartir» da un enlace de solo lectura `…/c/<clave>` (clave al azar de 24 caracteres en `partidas.compartir`; la misma hasta que se deje de compartir; al volver a compartir sale otra). Quien lo tenga ve la conversación en el idioma que elija, y la historia completa cuando termine. No ve el brief, no puede escribir y no recibe avisos. La página es la misma (`window.COMPARTIDA`), con sondeo cada 5 s en vez de SSE.
+- **Sin Authelia**: en el hub de KobaNet, el servicio Anyone (id cb3db2ea) tiene la ruta abierta `/c/*` (en `/var/lib/projectai/services.json`; copia previa en `services.json.antes-anyone-c`). Todo lo público cuelga de `/c/` (`/c/static/`, `/c/api/<clave>`); esas rutas nunca miran Remote-User.
+
 ### Fase 8 — Imágenes
 1. ComfyUI con FLUX.2 Klein: turno de GPU Swap pidiendo `comfyui` (GPU Swap descarga Bonsai y lo deja libre después).
 2. Pasada de visión: lo que se ve en la foto pasa a ser hechos establecidos.
@@ -552,7 +557,7 @@ Las reglas que aplica el código están en `comun/reglas.py`; el Director (`comu
      - Temperatura 0; un mensaje por llamada.
      - Si el original va en minúsculas, la traducción también (lo hace el código; el modelo lo pone todo con mayúscula).
      - Lo ejecuta el worker del PC bajo demanda (llama-server en CPU, se descarga tras un rato sin uso). Se traduce en el mismo turno en que se genera el mensaje (el PC ya está encendido), también el mensaje de respaldo. El VPS guarda el original en inglés y la traducción.
-     - Los modelos descartados se pueden borrar de `Traductores`: solo hace falta el 30B-A3B.
+     - Los modelos descartados se quedan en `Traductores`: el usuario pidió el 8-dic que NO se borren.
    - Descartados:
      - TranslateGemma 4B: correcto pero formal, añade cosas («Por favor»).
      - Hy-MT2 1.8B y 7B: más errores; el 1.8B traduce también el contexto.
