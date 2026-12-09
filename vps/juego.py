@@ -419,6 +419,8 @@ def atender(db: DB, evento, llms: dict[str, Callable], ahora: float | None = Non
     pid = evento["partida_id"]
     tipo = evento["tipo"]
     payload = json.loads(evento["payload_json"] or "{}")
+    if db.partida(pid) is None:  # borrada
+        return
     if tipo == "biblia":
         return crear_historia(db, pid, llms["fondo"], ahora, rng, llms.get("traductor"))
     if tipo == "traducir":  # también en partidas terminadas: se leen igual

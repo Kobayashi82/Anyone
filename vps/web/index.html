@@ -122,8 +122,20 @@
 <div class="hoja" id="hoja" hidden>
   <div class="hoja-panel">
     <button class="boton" id="menu-historia" hidden data-t="Ver la historia">Ver la historia</button>
+    <button class="boton" id="compartir" data-t="Compartir">Compartir</button>
     <button class="boton peligro" id="abandonar" data-t="Abandonar la partida">Abandonar la partida</button>
+    <button class="boton peligro" id="borrar" data-t="Borrar la partida">Borrar la partida</button>
     <button class="boton" id="cerrar-hoja" data-t="Cancelar">Cancelar</button>
+  </div>
+</div>
+
+<div class="hoja" id="hoja-compartir" hidden>
+  <div class="hoja-panel">
+    <p class="nota" data-t="Quien tenga este enlace puede leer la conversación (y la historia completa cuando termine), sin entrar con tu cuenta y sin poder escribir.">Quien tenga este enlace puede leer la conversación (y la historia completa cuando termine), sin entrar con tu cuenta y sin poder escribir.</p>
+    <input class="enlace-compartir" id="enlace-compartir" readonly>
+    <button class="boton primario" id="copiar-enlace" data-t="Copiar el enlace">Copiar el enlace</button>
+    <button class="boton peligro" id="dejar-compartir" data-t="Dejar de compartir">Dejar de compartir</button>
+    <button class="boton" id="cerrar-compartir" data-t="Cerrar">Cerrar</button>
   </div>
 </div>
 

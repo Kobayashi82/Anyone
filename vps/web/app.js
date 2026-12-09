@@ -66,6 +66,14 @@ const EN = {
   'Continuación de': 'Sequel to', 'Ver la anterior': 'See the previous one',
   'rescate': 'rescue', 'salvarse_solo': 'saved themselves', 'muerte': 'death', 'final_abierto': 'open ending',
   'agridulce': 'bittersweet',
+  'Compartir': 'Share', 'Enlace para compartir': 'Share link', 'Borrar la partida': 'Delete the game',
+  '¿Borrar esta partida? Desaparece del todo (también su enlace compartido). No se puede deshacer.':
+    'Delete this game? It is gone for good (its share link too). This cannot be undone.',
+  'Quien tenga este enlace puede leer la conversación (y la historia completa cuando termine), sin entrar con tu cuenta y sin poder escribir.':
+    'Anyone with this link can read the conversation (and the whole story once it ends), without your account and without writing.',
+  'Copiar el enlace': 'Copy the link', 'Copiado': 'Copied', 'Dejar de compartir': 'Stop sharing', 'Cerrar': 'Close',
+  '¿Dejar de compartir? El enlace dejará de funcionar.': 'Stop sharing? The link will stop working.',
+  'Partida compartida: solo lectura.': 'Shared game: read only.',
 }
 const FINALES = { rescate: 'rescate', salvarse_solo: 'salvarse_solo', muerte: 'muerte', final_abierto: 'final_abierto', agridulce: 'agridulce' }
 const FINALES_ES = { salvarse_solo: 'se salvó solo', final_abierto: 'final abierto' }
@@ -75,8 +83,14 @@ let idioma = localStorage.getItem('anyone-idioma') || (navigator.language.starts
 const t = (s) => (idioma === 'en' && EN[s]) || s
 const $ = (s) => document.querySelector(s)
 
+// Enlace compartido (…/c/<clave>, sin Authelia): la misma página, solo lectura, de una sola partida. El servidor
+// pone la clave en window.COMPARTIDA; los datos salen de c/api/<clave> (sondeo, sin SSE).
+const COMPARTIDA = window.COMPARTIDA || null
+const rutaApi = (ruta) => (COMPARTIDA ? `api/${COMPARTIDA}` + (ruta.includes('?') ? ruta.slice(ruta.indexOf('?')) : '')
+  : 'api/' + ruta)
+
 async function api(ruta, opciones = {}) {
-  const r = await fetch('api/' + ruta, {
+  const r = await fetch(rutaApi(ruta), {
     ...opciones,
     headers: opciones.body ? { 'Content-Type': 'application/json' } : {},
     body: opciones.body ? JSON.stringify(opciones.body) : undefined,
@@ -128,10 +142,10 @@ let vistaActual = 'lista'
 function mostrar(vista) {
   vistaActual = vista
   for (const v of ['lista', 'nueva', 'chat', 'historia']) $('#vista-' + v).hidden = v !== vista
-  $('#atras').hidden = vista === 'lista'
+  $('#atras').hidden = vista === 'lista' || (COMPARTIDA && vista === 'chat')
   $('#marca').hidden = vista === 'chat'
   $('#cabecera-chat').hidden = vista !== 'chat'
-  $('#menu').hidden = vista !== 'chat'
+  $('#menu').hidden = vista !== 'chat' || !!COMPARTIDA
   clearTimeout(temporizador)
   if (vista !== 'chat') cerrarCanal()
 }
@@ -263,13 +277,27 @@ function añadirMensaje(m) {
   return d
 }
 
+let sondeo = null         // enlace compartido: temporizador de la consulta periódica
+
 function cerrarCanal() {
   if (canal) { canal.close(); canal = null }
+  clearTimeout(sondeo)
+  sondeo = null
+}
+
+async function sondear(id) {
+  // Enlace compartido: sin SSE (es de solo lectura y no cuenta como «mirada»); cada pocos segundos lo nuevo
+  try {
+    const p = await api(`partidas/${id}?tras=${tras}`)
+    if (partidaAbierta === id) pintarChat(id, p)
+  } catch (e) { console.error(e) }
+  if (partidaAbierta === id && !document.hidden) sondeo = setTimeout(() => sondear(id), 5000)
 }
 
 function abrirCanal(id) {
   cerrarCanal()
   if (document.hidden) return
+  if (COMPARTIDA) { sondear(id); return }
   canal = new EventSource(`api/partidas/${id}/eventos?tras=${tras}`)
   canal.onmessage = (e) => { if (partidaAbierta === id) pintarChat(id, JSON.parse(e.data)) }
   canal.onerror = () => {
@@ -338,17 +366,20 @@ function pintarChat(id, p) {
   else if (!p.en_comunicador) aviso = p.canal.mecanica === 'directo' ? t('No está escuchando: lo que escribas ahora no le llegará.')
     : t('No está en el comunicador: leerá tus mensajes cuando vuelva.')
   else if (p.esperando_pc || estadoPc === 'apagado' || estadoPc === 'ocupado') aviso = t('La respuesta llegará cuando el PC esté libre.')
+  if (COMPARTIDA && p.estado !== 'terminada') aviso = t('Partida compartida: solo lectura.')
   $('#aviso-chat').textContent = aviso
   $('#aviso-chat').hidden = !aviso
-  $('#redactar').hidden = p.estado !== 'activa'
+  $('#redactar').hidden = p.estado !== 'activa' || !!COMPARTIDA
   const h = p.historia
   $('#fin').hidden = !h
   if (h) {
-    $('#continuar').hidden = !h.final && !h.siguiente
+    $('#continuar').hidden = COMPARTIDA || (!h.final && !h.siguiente)
     $('#continuar').textContent = t(h.siguiente ? 'Ir a la continuación' : 'Continuar la historia')
   }
   $('#menu-historia').hidden = !h
   $('#abandonar').hidden = p.estado === 'terminada'
+  $('#compartir').hidden = p.estado === 'creando' || p.estado === 'error'
+  $('#compartir').textContent = t(p.compartir ? 'Enlace para compartir' : 'Compartir')
   contar()
 }
 
@@ -408,7 +439,7 @@ async function vistaHistoria(id) {
   const b = h.biblia
   const pe = b.personaje || {}
   cont.append(el('p', 'nota', t('La historia completa')), el('h1', '', b.titulo))
-  if (h.anterior) {
+  if (h.anterior && !COMPARTIDA) {  // la anterior no está compartida
     const a = el('a', 'enlace', t('Ver la anterior'))
     a.href = `#/p/${h.anterior}/historia`
     const linea = el('p', 'nota', t('Continuación de') + ' · ')
@@ -571,7 +602,7 @@ $('#avisos-probar').onclick = async () => {
   alert(t(enviados ? 'Enviado. Debería llegar en unos segundos.' : 'No hay ningún dispositivo con avisos.'))
 }
 
-if (hayPush && !enMarco) {
+if (hayPush && !enMarco && !COMPARTIDA) {
   navigator.serviceWorker.register('sw.js').then((r) => { registro = r }).catch(() => {})
   // Si el aviso se pulsa con la página ya abierta y el navegador no deja navegar desde el service worker
   navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.ir) location.href = e.data.ir })
@@ -592,6 +623,56 @@ $('#abandonar').onclick = async () => {
   if (!partidaAbierta || !confirm(t('¿Abandonar esta partida? No se puede deshacer.'))) return
   await api(`partidas/${partidaAbierta}/terminar`, { method: 'POST' })
 }
+$('#borrar').onclick = async () => {
+  $('#hoja').hidden = true
+  if (!partidaAbierta || !confirm(t('¿Borrar esta partida? Desaparece del todo (también su enlace compartido). No se puede deshacer.'))) return
+  const id = partidaAbierta
+  cerrarCanal()
+  try {
+    await api(`partidas/${id}`, { method: 'DELETE' })
+    location.hash = '#/'
+  } catch (err) {
+    alert(t('Error') + ': ' + err.message)
+    abrirCanal(id)
+  }
+}
+
+// Compartir: un enlace de solo lectura (…/c/<clave>) que no pide entrar con la cuenta
+const enlaceDe = (clave) => new URL('c/' + clave, location.href.split('#')[0]).href
+$('#compartir').onclick = async () => {
+  $('#hoja').hidden = true
+  if (!partidaAbierta) return
+  try {
+    const { clave } = await api(`partidas/${partidaAbierta}/compartir`, { method: 'POST' })
+    if (partida) partida.compartir = clave
+    $('#compartir').textContent = t('Enlace para compartir')
+    $('#enlace-compartir').value = enlaceDe(clave)
+    $('#copiar-enlace').textContent = t('Copiar el enlace')
+    $('#hoja-compartir').hidden = false
+    $('#enlace-compartir').select()
+  } catch (err) {
+    alert(t('Error') + ': ' + err.message)
+  }
+}
+$('#copiar-enlace').onclick = async () => {
+  const campo = $('#enlace-compartir')
+  try { await navigator.clipboard.writeText(campo.value) } catch { campo.select(); document.execCommand('copy') }
+  $('#copiar-enlace').textContent = t('Copiado')
+}
+$('#dejar-compartir').onclick = async () => {
+  if (!partidaAbierta || !confirm(t('¿Dejar de compartir? El enlace dejará de funcionar.'))) return
+  try {
+    await api(`partidas/${partidaAbierta}/compartir`, { method: 'DELETE' })
+    if (partida) partida.compartir = null
+    $('#compartir').textContent = t('Compartir')
+    $('#hoja-compartir').hidden = true
+  } catch (err) {
+    alert(t('Error') + ': ' + err.message)
+  }
+}
+$('#cerrar-compartir').onclick = () => { $('#hoja-compartir').hidden = true }
+$('#hoja-compartir').onclick = (e) => { if (e.target.id === 'hoja-compartir') $('#hoja-compartir').hidden = true }
+
 $('#atras').onclick = () => {
   location.hash = vistaActual === 'historia' ? '#/p/' + $('#vista-historia').dataset.id : '#/'
 }
@@ -599,14 +680,18 @@ $('#nueva').onclick = () => { location.hash = '#/nueva' }
 $('#idioma').onclick = () => {
   idioma = idioma === 'es' ? 'en' : 'es'
   localStorage.setItem('anyone-idioma', idioma)
-  api('yo/idioma', { method: 'POST', body: { idioma_ui: idioma } }).catch(() => {})
+  if (!COMPARTIDA) api('yo/idioma', { method: 'POST', body: { idioma_ui: idioma } }).catch(() => {})
   aplicarTextos()
-  pc()
+  if (!COMPARTIDA) pc()
   ruta()
 }
 
 function ruta() {
   const h = location.hash
+  if (COMPARTIDA) {
+    // Una sola partida: el chat o su historia (el número da igual: la clave dice cuál es)
+    return /\/historia$/.test(h) ? vistaHistoria(0) : vistaChat(0)
+  }
   const m = h.match(/^#\/p\/(\d+)$/)
   if (m) return vistaChat(+m[1])
   const mh = h.match(/^#\/p\/(\d+)\/historia$/)
@@ -618,10 +703,14 @@ function ruta() {
 addEventListener('hashchange', ruta)
 
 aplicarTextos()
-api('yo').then((u) => {
-  // El idioma de los avisos lo decide el servidor con el de la interfaz: que coincida con el de esta página
-  if (u.idioma_ui !== idioma) api('yo/idioma', { method: 'POST', body: { idioma_ui: idioma } }).catch(() => {})
-}).catch(() => {})
-pc()
-setInterval(() => { if (partidaAbierta === null) pc() }, 15000)
+if (COMPARTIDA) {
+  $('#pc').hidden = true
+} else {
+  api('yo').then((u) => {
+    // El idioma de los avisos lo decide el servidor con el de la interfaz: que coincida con el de esta página
+    if (u.idioma_ui !== idioma) api('yo/idioma', { method: 'POST', body: { idioma_ui: idioma } }).catch(() => {})
+  }).catch(() => {})
+  pc()
+  setInterval(() => { if (partidaAbierta === null) pc() }, 15000)
+}
 ruta()

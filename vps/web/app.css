@@ -75,7 +75,7 @@ small.nota { font-size: 12px; }
 .form { display: flex; flex-direction: column; gap: 18px; margin-top: 8px; }
 .campo { display: flex; flex-direction: column; gap: 7px; }
 .campo > span { font-size: 13px; color: var(--suave); }
-textarea, input[type=number], input[type=time] { font: inherit; color: var(--texto); background: var(--panel); border: 1px solid var(--linea);
+textarea, input[type=number], input[type=time], .enlace-compartir { font: inherit; color: var(--texto); background: var(--panel); border: 1px solid var(--linea);
   border-radius: 11px; padding: 10px 12px; width: 100%; resize: vertical; }
 textarea:focus, input:focus { outline: none; border-color: var(--acento); }
 .seg { display: flex; background: var(--panel); border: 1px solid var(--linea); border-radius: 11px; padding: 3px; }
@@ -147,3 +147,7 @@ textarea:focus, input:focus { outline: none; border-color: var(--acento); }
 .final.abandonada { border-left-color: var(--suave); }
 .final-tipo { font-weight: 700; font-size: 18px; text-transform: capitalize; margin-bottom: 6px; }
 .final p { margin: 0 0 6px; }
+
+/* enlace compartido */
+.enlace-compartir { width: 100%; font-size: 13px; }
+.hoja-panel .nota { margin: 0 0 4px; }

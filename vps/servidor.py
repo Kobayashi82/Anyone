@@ -19,6 +19,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import time
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -65,6 +66,7 @@ def _resumen(db: DB, p: dict, ahora: float) -> dict:
     e = p["estado_mundo"] or {}
     return {
         "id": p["id"], "titulo": p["titulo"], "estado": p["estado"], "creada": p["creada"],
+        "compartir": p.get("compartir"),
         "actualizada": p["actualizada"],
         "personaje": (p["biblia"] or {}).get("personaje", {}).get("nombre", ""),
         "en_comunicador": bool(e.get("en_comunicador")),
@@ -238,7 +240,10 @@ async def eventos_partida(req):
     try:
         while True:
             ahora = time.time()
-            d = estado_partida(db, db.partida(pid), ahora, tras)
+            actual = db.partida(pid)
+            if actual is None:  # borrada
+                break
+            d = estado_partida(db, actual, ahora, tras)
             d["mensajes"] = [m for m in d["mensajes"] if m["id"] not in enviados]
             d["pc"] = req.app["motor"].pc["estado"]
             clave = json.dumps({k: v for k, v in d.items() if k not in ("mensajes", "proximo_en")}, sort_keys=True)
@@ -282,6 +287,59 @@ async def terminar(req):
         juego.terminar(req.app["db"], p["id"], time.time())
     req.app["motor"].bus.publicar(p["id"])
     return web.json_response({"ok": True})
+
+
+async def borrar(req):
+    """Borrar una partida del todo (no se puede deshacer; la página lo confirma antes)."""
+    p = partida_del_usuario(req)
+    req.app["db"].borrar_partida(p["id"])
+    req.app["motor"].bus.publicar(p["id"])
+    return web.json_response({"ok": True})
+
+
+async def compartir(req):
+    """Un enlace de solo lectura (…/c/<clave>) que no pasa por Authelia: quien lo tenga ve la conversación (y la
+    historia, si ha terminado), sin poder escribir. Siempre la misma clave hasta que se deje de compartir."""
+    p = partida_del_usuario(req)
+    clave = p.get("compartir")
+    if not clave:
+        clave = secrets.token_urlsafe(18)
+        req.app["db"].x("UPDATE partidas SET compartir = ? WHERE id = ?", clave, p["id"])
+    return web.json_response({"clave": clave})
+
+
+async def dejar_de_compartir(req):
+    p = partida_del_usuario(req)
+    req.app["db"].x("UPDATE partidas SET compartir = NULL WHERE id = ?", p["id"])
+    return web.json_response({"ok": True})
+
+
+# --- enlaces compartidos (sin Authelia: no se mira Remote-User, solo la clave) ---------------------------------------
+
+def _compartida(req) -> dict:
+    p = req.app["db"].partida_compartida(req.match_info["clave"])
+    if p is None or p["estado"] in ("creando", "error"):
+        raise web.HTTPNotFound(text="Este enlace no existe o ya no se comparte.")
+    return p
+
+
+def publica(d: dict) -> dict:
+    """Lo que ve quien tiene el enlace: lo mismo que el jugador, menos lo suyo (su idea de partida, el enlace)."""
+    return {k: v for k, v in d.items() if k not in ("brief", "compartir", "esperando_pc")}
+
+
+async def ver_compartida(req):
+    p = _compartida(req)
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    html = html.replace("<head>", '<head>\n<meta name="robots" content="noindex">\n<script>window.COMPARTIDA = '
+                        + json.dumps(req.match_info["clave"]) + "</script>", 1)
+    return web.Response(text=html, content_type="text/html",
+                        headers={"Cache-Control": "no-cache", "Referrer-Policy": "no-referrer"})
+
+
+async def datos_compartida(req):
+    p = _compartida(req)
+    return web.json_response(publica(estado_partida(req.app["db"], p, time.time(), _tras(req.query.get("tras")))))
 
 
 async def continuar(req):
@@ -395,7 +453,14 @@ def crear_app(db: DB, llms: dict, prefijos: tuple[str, ...] = ("",)) -> web.Appl
         app.router.add_post(p + "/api/partidas/{id}/mensajes", escribir)
         app.router.add_post(p + "/api/partidas/{id}/terminar", terminar)
         app.router.add_post(p + "/api/partidas/{id}/continuar", continuar)
+        app.router.add_delete(p + "/api/partidas/{id}", borrar)
+        app.router.add_post(p + "/api/partidas/{id}/compartir", compartir)
+        app.router.add_delete(p + "/api/partidas/{id}/compartir", dejar_de_compartir)
         app.router.add_static(p + "/static/", WEB, append_version=False)
+        # Enlaces compartidos: todo bajo /c/, la única ruta abierta sin Authelia (en el hub: «rutas abiertas» /c/*)
+        app.router.add_static(p + "/c/static/", WEB, append_version=False)
+        app.router.add_get(p + "/c/api/{clave}", datos_compartida)
+        app.router.add_get(p + "/c/{clave}", ver_compartida)
 
     async def arrancar(app):
         app["tareas"] = [asyncio.create_task(app["motor"].bucle()), asyncio.create_task(app["motor"].vigilar())]

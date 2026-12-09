@@ -124,7 +124,8 @@ class DB:
         """Columnas nuevas en bases de datos creadas antes (CREATE TABLE IF NOT EXISTS no las añade)."""
         nuevas = {"mensajes": {"recibido_at": "REAL", "leido_at": "REAL", "perdido": "INTEGER NOT NULL DEFAULT 0",
                                "notificado": "INTEGER NOT NULL DEFAULT 0", "original": "TEXT", "texto_es": "TEXT"},
-                  "eventos": {"fallo_desde": "REAL"}}
+                  "eventos": {"fallo_desde": "REAL"},
+                  "partidas": {"compartir": "TEXT"}}
         for tabla, columnas in nuevas.items():
             hay = {f["name"] for f in self.con.execute(f"PRAGMA table_info({tabla})")}
             for col, tipo in columnas.items():
@@ -138,6 +139,7 @@ class DB:
                         self.con.execute("UPDATE mensajes SET recibido_at = enviado_at, leido_at = enviado_at "
                                          "WHERE autor = 'jugador' AND leido_por_personaje = 1")
         self.con.execute("CREATE INDEX IF NOT EXISTS mensajes_aviso ON mensajes(notificado, enviado_at)")
+        self.con.execute("CREATE UNIQUE INDEX IF NOT EXISTS partidas_compartir ON partidas(compartir)")
 
     def q(self, sql: str, *args) -> list[sqlite3.Row]:
         with self.cerrojo:
@@ -194,6 +196,26 @@ class DB:
         sets.append("actualizada = ?")
         args.append(time.time())
         self.x(f"UPDATE partidas SET {', '.join(sets)} WHERE id = ?", *args, pid)
+
+    def partida_compartida(self, clave: str) -> dict | None:
+        """La partida que se ve con este enlace (compartir: una clave larga al azar; NULL si no se comparte)."""
+        f = self.uno("SELECT id FROM partidas WHERE compartir = ?", clave) if clave else None
+        return self.partida(f["id"]) if f else None
+
+    def borrar_partida(self, pid: int):
+        """Fuera del todo: mensajes, eventos, tiradas, retos y la partida. Su continuación, si la hay, se queda
+        sin «anterior»."""
+        with self.cerrojo:
+            self.con.execute("BEGIN")
+            try:
+                for tabla in ("mensajes", "eventos", "tiradas", "retos"):
+                    self.con.execute(f"DELETE FROM {tabla} WHERE partida_id = ?", (pid,))
+                self.con.execute("UPDATE partidas SET partida_anterior_id = NULL WHERE partida_anterior_id = ?", (pid,))
+                self.con.execute("DELETE FROM partidas WHERE id = ?", (pid,))
+                self.con.execute("COMMIT")
+            except BaseException:
+                self.con.execute("ROLLBACK")
+                raise
 
     # --- mensajes ----------------------------------------------------------------------------------------------
 
