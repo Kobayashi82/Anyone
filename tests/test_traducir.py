@@ -85,6 +85,23 @@ def test_partidas_antiguas_al_volver_el_pc(tmp_path):
     assert all(m["texto_es"] for m in db.q("SELECT * FROM mensajes WHERE partida_id = ? AND autor = 'personaje'", pid))
 
 
+def test_partida_larga_por_tandas(tmp_path):
+    db, llm, llms, pid, llamadas = _entorno(tmp_path)
+    for i in range(juego.TRADUCIR_TANDA + 5):
+        db.mensaje(pid, "personaje", f"line {i}", T0 + 1 + i)
+    db.x("UPDATE mensajes SET texto_es = NULL")
+    db.x("UPDATE eventos SET estado = 'hecho' WHERE tipo = 'traducir'")
+    juego.al_volver_el_pc(db, T0 + 100)
+    for _ in range(3):
+        ev = db.siguiente_evento(T0 + 100)
+        if ev is None or ev["tipo"] != "traducir":
+            break
+        db.x("UPDATE eventos SET estado = 'haciendo' WHERE id = ?", ev["id"])  # como el motor
+        juego.atender(db, ev, llms, ahora=T0 + 100)
+        db.x("UPDATE eventos SET estado = 'hecho' WHERE id = ?", ev["id"])
+    assert all(m["texto_es"] for m in db.q("SELECT * FROM mensajes WHERE partida_id = ? AND autor = 'personaje'", pid))
+
+
 def test_migracion_desde_original(tmp_path):
     """La columna «original» (texto = español, original = inglés) se usó una hora el 9-dic: pasa a texto/texto_es."""
     import sqlite3

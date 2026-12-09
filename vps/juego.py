@@ -264,7 +264,11 @@ def traducir_pendientes(db: DB, pid: int, traductor: Callable, ahora: float):
     contexto = [_linea(f["autor"], f["texto"], nombre, tx) for f in antes]
     for f, es in zip(filas, traductor([f["texto"] for f in filas], contexto, nombre)):
         db.x("UPDATE mensajes SET texto_es = ? WHERE id = ?", es, f["id"])
-    pedir_traduccion(db, pid, ahora)
+    # el evento que corre ahora sigue «haciendo»: pedir_traduccion no pediría la siguiente tanda
+    if db.uno("SELECT 1 FROM mensajes WHERE partida_id = ? AND autor = 'personaje' AND texto_es IS NULL", pid) \
+            and not db.uno("SELECT 1 FROM eventos WHERE partida_id = ? AND tipo = 'traducir' AND estado = 'pendiente'",
+                           pid):
+        db.nuevo_evento(pid, "traducir", ahora)
 
 
 def nivel_sesion(e: dict, ahora: float) -> int:
