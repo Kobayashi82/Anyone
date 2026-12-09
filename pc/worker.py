@@ -7,6 +7,7 @@ no da turno (juego, pausa, GPU ocupada demasiado tiempo), contesta 503 {"ocupado
     POST /generar  {mensajes, esquema, pensar, nombre?, max_tokens?, prioridad: "rapida"|"fondo"}
     GET  /estado   lo que lleva hecho y `bloqueo`: si GPU Swap tiene la GPU bloqueada (juego, pausa), el motivo
     POST /soltar   el VPS no tiene nada que generar en un rato: GPU Swap descarga el modelo si nadie más lo usa
+    POST /traducir {textos, contexto, quien}: mensajes al español con Hy-MT2 en CPU (pc/traductor.py)
 
 Configuración en data/worker.json (se crea con una clave al azar la primera vez):
     {"host": "10.0.0.2", "puerto": 8097, "clave": "..."}
@@ -29,6 +30,7 @@ from pathlib import Path
 from pc import gpuswap_cliente
 from pc.gpuswap_cliente import Denegado
 from pc.llm import LLM, MODELO, Cortado, recurso
+from pc.traductor import Traductor
 
 DATOS = Path(__file__).resolve().parent.parent / "data"
 CONFIG = DATOS / "worker.json"
@@ -88,6 +90,27 @@ def generar(peticion: dict) -> tuple[int, dict]:
                  "tokens_salida": r.tokens_salida, "fin": r.fin}
 
 
+_traductor: Traductor | None = None
+
+
+def traducir(peticion: dict) -> tuple[int, dict]:
+    global _traductor
+    textos, contexto = peticion.get("textos"), peticion.get("contexto", [])
+    if not isinstance(textos, list) or not all(isinstance(t, str) for t in textos) or not isinstance(contexto, list):
+        return 400, {"error": "petición"}
+    if _traductor is None:
+        _traductor = Traductor()
+    t0 = time.time()
+    try:
+        salida = _traductor.traducir(textos, [str(c) for c in contexto], str(peticion.get("quien", "")))
+    except Exception as e:  # noqa: BLE001 — que el VPS lo reintente
+        estado["errores"] += 1
+        log.exception("error traduciendo")
+        return 502, {"error": str(e)}
+    log.info("traducidos %d mensajes en %.1f s", len(textos), time.time() - t0)
+    return 200, {"traducciones": salida}
+
+
 def soltar() -> tuple[int, dict]:
     """Nada que hacer en un rato (el personaje se ha ido): que GPU Swap descargue el modelo si nadie más lo usa."""
     if estado["generando"]:
@@ -125,10 +148,12 @@ class Manejador(BaseHTTPRequestHandler):
             return self._responder(401, {"error": "clave"})
         if self.path == "/soltar":
             return self._responder(*soltar())
-        if self.path != "/generar":
+        if self.path not in ("/generar", "/traducir"):
             return self._responder(404, {"error": "ruta"})
         try:
             peticion = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+            if self.path == "/traducir":
+                return self._responder(*traducir(peticion))
             peticion["mensajes"], peticion["esquema"]  # noqa: B018 — obligatorios
         except (ValueError, KeyError, TypeError):
             return self._responder(400, {"error": "petición"})

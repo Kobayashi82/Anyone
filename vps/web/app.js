@@ -14,6 +14,7 @@ const EN = {
   'Tono': 'Tone', 'Equilibrado': 'Balanced', 'Más humor': 'More humor', 'Más drama': 'More drama',
   'El personaje puede morir': 'The character can die',
   'Velocidad del tiempo': 'Speed of time', 'Tiempo real': 'Real time',
+  'Idioma del personaje': "The character's language", 'En español, sus mensajes se traducen del inglés en tu PC.': 'In Spanish, their messages are translated from English on your PC.',
   'Si se va una hora, a 2× vuelve en media hora de las tuyas.': 'If they leave for an hour, at 2× they are back in half an hour of yours.',
   'Horas de silencio (no te escribe por su cuenta)': "Quiet hours (they won't text you on their own)",
   'desde': 'from', 'hasta': 'to',
@@ -183,10 +184,11 @@ function vistaNueva() {
   for (const id of ['#tono', '#velocidad']) {
     document.querySelectorAll(id + ' button').forEach((b, i) => b.classList.toggle('activo', i === 0))
   }
+  document.querySelectorAll('#idioma-partida button').forEach((b) => b.classList.toggle('activo', b.dataset.v === idioma))
   $('#horas-silencio').hidden = false
 }
 
-for (const id of ['#tono', '#velocidad']) {
+for (const id of ['#tono', '#velocidad', '#idioma-partida']) {
   $(id).onclick = (e) => {
     if (e.target.dataset.v) document.querySelectorAll(id + ' button').forEach((b) => b.classList.toggle('activo', b === e.target))
   }
@@ -203,7 +205,7 @@ $('#form-nueva').onsubmit = async (e) => {
       method: 'POST',
       body: {
         texto: f.texto.value, tono: $('#tono .activo').dataset.v, puede_morir: f.puede_morir.checked,
-        velocidad: +$('#velocidad .activo').dataset.v,
+        velocidad: +$('#velocidad .activo').dataset.v, idioma: $('#idioma-partida .activo').dataset.v,
         silencio: f.silencio.checked ? {
           desde: f.silencio_desde.value, hasta: f.silencio_hasta.value,
           zona: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',

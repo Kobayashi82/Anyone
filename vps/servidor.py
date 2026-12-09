@@ -186,9 +186,13 @@ async def nueva_partida(req):
     velocidad = d.get("velocidad", 1)
     if velocidad not in juego.VELOCIDADES:
         raise web.HTTPBadRequest(text="velocidad")
+    idioma = d.get("idioma") or u["idioma_ui"] or "en"  # en qué idioma lee el jugador al personaje
+    if idioma not in ("es", "en"):
+        raise web.HTTPBadRequest(text="idioma")
     brief = {"texto": str(d.get("texto", "")).strip()[:BRIEF_TEXTO_MAX], "tono": tono,
              "puede_morir": bool(d.get("puede_morir", True)), "duracion_min_dias": minimo,
-             "duracion_max_dias": maximo, "velocidad": velocidad, "silencio": _silencio(d.get("silencio"))}
+             "duracion_max_dias": maximo, "velocidad": velocidad, "silencio": _silencio(d.get("silencio")),
+             "idioma": idioma}
     pid = req.app["db"].nueva_partida(u["id"], brief, idioma="en")
     req.app["motor"].despertar()
     return web.json_response({"id": pid})
@@ -415,6 +419,7 @@ def main():
     ruta_db.parent.mkdir(parents=True, exist_ok=True)
     url, clave = os.environ.get("WORKER_URL", "http://10.0.0.2:8097"), os.environ.get("WORKER_CLAVE", "")
     llms = {"rapida": Worker(url, clave, "rapida"), "fondo": Worker(url, clave, "fondo")}
+    llms["traductor"] = llms["fondo"].traducir  # partidas en español (Hy-MT2 en CPU, en el PC)
     # ANYONE_PREFIJO: «/anyone» si también se publica en kobayashi82.net/anyone/ (Caddy sin quitar el prefijo, así
     # Authelia vuelve ahí tras el login). La raíz responde siempre (subdominio propio).
     prefijo = os.environ.get("ANYONE_PREFIJO", "").rstrip("/")

@@ -52,6 +52,14 @@ class Worker:
     def estado(self) -> dict:
         return self._pedir("GET", "/estado", timeout=5)
 
+    def traducir(self, textos: list[str], contexto: list[str], quien: str = "") -> list[str]:
+        """Los mensajes del personaje al español (Hy-MT2 en CPU, en el PC). Lanza NoDisponible si no se puede."""
+        d = self._pedir("POST", "/traducir", {"textos": textos, "contexto": contexto, "quien": quien}, timeout=600)
+        tr = d.get("traducciones")
+        if not isinstance(tr, list) or len(tr) != len(textos):
+            raise NoDisponible("error", "traducción incompleta")
+        return tr
+
     def soltar(self) -> dict:
         """No hay nada que generar en un rato: el PC suelta el modelo (si nadie más lo usa)."""
         return self._pedir("POST", "/soltar", {}, timeout=20)

@@ -535,6 +535,13 @@ Las reglas que aplica el código están en `comun/reglas.py`; el Director (`comu
 3. Imágenes de referencia para la coherencia visual; límite de frecuencia.
 
 ### Fase 9 — Español y pulido
+**Traductor hecho (9-dic).**
+- Al crear la partida se elige el idioma del personaje (en el brief, `idioma`). La historia va en inglés por dentro.
+- `pc/traductor.py` (worker POST /traducir) traduce los mensajes del personaje y el de respaldo en el mismo turno.
+- `mensajes.texto` es lo que lee el jugador y `mensajes.original` lo que ve el modelo.
+- Confirmado a ciegas contra Qwen4 escribiendo directamente en español: 15 a 6 para la traducción (`pruebas/espanol.py`). Qwen4 directo solo ganó cuando su versión era más corta.
+- Falta traducir la biblia que se enseña al final.
+
 1. Partidas en español con un **traductor**, en vez de que Bonsai escriba en español (lo hace peor). La historia sigue entera en inglés por dentro (biblia, estado, contexto); solo se traduce lo que lee el jugador: los mensajes del personaje y, al final, la biblia. Los mensajes del jugador en español no se traducen, porque Bonsai los entiende.
    - **Elegido (8-dic, prueba `pruebas/traduccion.py` con 63 mensajes reales): Hy-MT2 30B-A3B Q4_K_M en CPU**, en `E:\ProjectAI\LLM\Models\Traductores`.
      - Es el más correcto con diferencia.

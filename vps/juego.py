@@ -203,7 +203,7 @@ def cargar(db: DB, pid: int) -> dict:
     hora = (lambda ts: _hhmm(mundo(e, ts))) if "inicio_mundo_seg" in e else _hhmm
     return {"id": pid, "idioma": p["idioma"], "biblia": p["biblia"], "estado": p["estado_mundo"],
             "memoria": p["memoria"], "brief": p["brief"],
-            "conversacion": [{"autor": f["autor"], "texto": f["texto"], "hora": hora(f["enviado_at"])}
+            "conversacion": [{"autor": f["autor"], "texto": f["original"] or f["texto"], "hora": hora(f["enviado_at"])}
                              for f in filas]}
 
 
@@ -213,6 +213,25 @@ def guardar(db: DB, partida: dict):
 
 
 # --- turnos del personaje -----------------------------------------------------------------------------------------
+
+def idioma_jugador(brief: dict | None) -> str:
+    """En qué idioma lee el jugador los mensajes del personaje. La historia va siempre en inglés por dentro; en
+    español se traducen (Hy-MT2 en el PC). Lo que escribe el jugador no se traduce: el modelo lo entiende."""
+    return (brief or {}).get("idioma") or "en"
+
+
+def traducir(partida: dict, textos: list[str], hasta: int) -> list[str] | None:
+    """Los textos al idioma del jugador, o None si la partida va en inglés. hasta: la conversación anterior a
+    estos mensajes (para el contexto del traductor). Lanza NoDisponible si el PC no traduce: el evento se repite."""
+    traductor = partida.get("traductor")
+    if idioma_jugador(partida.get("brief")) == "en" or not textos or traductor is None:
+        return None
+    tx = prompts.textos(partida["idioma"])
+    nombre = partida["biblia"]["personaje"]["nombre"].split()[0]
+    contexto = [f"{nombre if x['autor'] == 'personaje' else tx['jugador_nombre']}: {x['texto']}"
+                for x in partida["conversacion"][:hasta] if x["autor"] != "sistema"][-6:]
+    return traductor(textos, contexto, nombre)
+
 
 def nivel_sesion(e: dict, ahora: float) -> int:
     """0 normal, 1 toca cerrar la sesión (decidir e irse), 2 tiene que irse en este turno."""
@@ -260,12 +279,17 @@ def turno_personaje(db: DB, llm: Callable, partida: dict, suceso: str, ahora: fl
     r = personaje.turno(llm, partida, suceso, idioma, mecanica(partida["biblia"]), nivel)
     if not r.datos:
         raise RuntimeError("el personaje no devolvió nada")
+    # Partida en español: lo que lee el jugador se traduce ya (el PC está encendido), también el mensaje de respaldo
+    nuevos = [x["texto"] for x in partida["conversacion"][antes:]]
+    despertar = r.datos.get("siguiente_despertar")
+    traducidos = traducir(partida, nuevos + ([despertar["mensaje_respaldo"]] if despertar else []), antes)
     # Mensajes: cada uno llega cuando toca según su retraso, contado desde que termina la generación (o desde su
     # último mensaje, si aún queda alguno por llegar: dos ráfagas no se mezclan)
     t = max(ahora, time.time(), ultimo_del_personaje(db, partida["id"]))
-    for msg, entrada in zip(r.datos.get("mensajes", []), partida["conversacion"][antes:]):
+    for i, (msg, texto) in enumerate(zip(r.datos.get("mensajes", []), nuevos)):
         t += min(msg.get("retraso_seg", 0), RETRASO_MAX)
-        db.mensaje(partida["id"], "personaje", entrada["texto"], enviado_at=t)
+        db.mensaje(partida["id"], "personaje", traducidos[i] if traducidos else texto, enviado_at=t,
+                   original=texto if traducidos else None)
     if r.avisos:
         log.info("partida %s: %s", partida["id"], "; ".join(r.avisos))
     if final:
@@ -285,12 +309,13 @@ def turno_personaje(db: DB, llm: Callable, partida: dict, suceso: str, ahora: fl
         clave = clave or (res == "fallo" and acc["riesgo"] != "bajo")
     # Se va: vuelve dentro de en_minutos del mundo (contados desde su último mensaje). Si va a hacer lo que se
     # decidió, los dados dicen ya cómo le irá (el Director lo cuenta al volver: comun/guia.py)
-    despertar = r.datos.get("siguiente_despertar")
     cancelar_espera(db, partida["id"])
     e["turnos_sesion"] = e.get("turnos_sesion", 0) + 1
     if despertar and not e.get("muriendo"):
         e["dispositivo_encendido"] = despertar.get("dispositivo_encendido", True)
         payload = dict(despertar, salio_at=t)
+        if traducidos:
+            payload["mensaje_respaldo_traducido"] = traducidos[-1]
         eleccion = r.datos.get("eleccion")
         if eleccion:
             riesgo = guia.riesgo_de(eleccion)
@@ -356,11 +381,12 @@ def atender(db: DB, evento, llms: dict[str, Callable], ahora: float | None = Non
     tipo = evento["tipo"]
     payload = json.loads(evento["payload_json"] or "{}")
     if tipo == "biblia":
-        return crear_historia(db, pid, llms["fondo"], ahora, rng)
+        return crear_historia(db, pid, llms["fondo"], ahora, rng, llms.get("traductor"))
     p = db.partida(pid)
     if p is None or p["estado"] != "activa":
         return
     partida = cargar(db, pid)
+    partida["traductor"] = llms.get("traductor")
     sincronizar(partida, ahora)
     tx = prompts.textos(partida["idioma"])
     e = partida["estado"]
@@ -476,7 +502,8 @@ def atender(db: DB, evento, llms: dict[str, Callable], ahora: float | None = Non
                      "AND perdido = 0 ORDER BY id DESC LIMIT 300) ORDER BY id", pid, desde)
         if filas:
             hora = lambda ts: _hhmm(mundo(e, ts))  # noqa: E731
-            nuevos = [{"autor": f_["autor"], "texto": f_["texto"], "hora": hora(f_["enviado_at"])} for f_ in filas]
+            nuevos = [{"autor": f_["autor"], "texto": f_["original"] or f_["texto"], "hora": hora(f_["enviado_at"])}
+                      for f_ in filas]
             texto = director.resumir(llms["fondo"], partida, nuevos, partida["idioma"])
             if texto:
                 partida["memoria"]["resumen"] = texto
@@ -514,7 +541,8 @@ def responder_pendientes(db: DB, pid: int, ahora: float):
         db.nuevo_evento(pid, "respuesta", ahora)
 
 
-def crear_historia(db: DB, pid: int, llm: Callable, ahora: float, rng: random.Random):
+def crear_historia(db: DB, pid: int, llm: Callable, ahora: float, rng: random.Random,
+                   traductor: Callable | None = None):
     p = db.partida(pid)
     if p is None or p["estado"] != "creando":
         return
@@ -533,6 +561,7 @@ def crear_historia(db: DB, pid: int, llm: Callable, ahora: float, rng: random.Ra
     db.guardar_partida(pid, titulo=partida["biblia"]["titulo"], biblia=partida["biblia"],
                        estado_mundo=e, memoria=partida["memoria"], revision=partida["revision"])
     partida = cargar(db, pid)
+    partida["traductor"] = traductor
     sincronizar(partida, ahora)
     tx = prompts.textos(idioma)
     suceso = tx["primer_mensaje"]
@@ -594,7 +623,9 @@ def respaldo(db: DB, evento, ahora: float | None = None) -> str:
     if tipo == "despertar":
         # Vuelve y manda el mensaje que dejó escrito. Lo que le escribieron lo lee (lo contestará la IA cuando
         # haya PC); en el siguiente turno sabrá que volvió y qué tenía pendiente.
-        db.mensaje(pid, "personaje", payload["mensaje_respaldo"], enviado_at=ahora)
+        tr = payload.get("mensaje_respaldo_traducido")
+        db.mensaje(pid, "personaje", tr or payload["mensaje_respaldo"], enviado_at=ahora,
+                   original=payload["mensaje_respaldo"] if tr else None)
         nota = prompts.t(tx["vuelta_respaldo"], motivo=payload.get("motivo", ""),
                          mensaje=payload["mensaje_respaldo"])
         if payload.get("noche"):

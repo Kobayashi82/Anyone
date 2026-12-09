@@ -123,7 +123,7 @@ class DB:
     def _migrar(self):
         """Columnas nuevas en bases de datos creadas antes (CREATE TABLE IF NOT EXISTS no las añade)."""
         nuevas = {"mensajes": {"recibido_at": "REAL", "leido_at": "REAL", "perdido": "INTEGER NOT NULL DEFAULT 0",
-                               "notificado": "INTEGER NOT NULL DEFAULT 0"},
+                               "notificado": "INTEGER NOT NULL DEFAULT 0", "original": "TEXT"},
                   "eventos": {"fallo_desde": "REAL"}}
         for tabla, columnas in nuevas.items():
             hay = {f["name"] for f in self.con.execute(f"PRAGMA table_info({tabla})")}
@@ -196,11 +196,12 @@ class DB:
     # --- mensajes ----------------------------------------------------------------------------------------------
 
     def mensaje(self, pid: int, autor: str, texto: str, enviado_at: float | None = None, *,
-                recibido_at: float | None = None, perdido: bool = False) -> int:
+                recibido_at: float | None = None, perdido: bool = False, original: str | None = None) -> int:
+        """texto: lo que lee el jugador; original: lo que escribió el personaje, si se tradujo (lo que ve el modelo)."""
         ahora = time.time()
         return self.x("INSERT INTO mensajes (partida_id, autor, texto, creado_at, enviado_at, recibido_at, perdido, "
-                      "notificado) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", pid, autor, texto, ahora, enviado_at or ahora,
-                      recibido_at, int(perdido), int(autor == "jugador"))
+                      "notificado, original) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", pid, autor, texto, ahora,
+                      enviado_at or ahora, recibido_at, int(perdido), int(autor == "jugador"), original)
 
     def no_leidos(self, pid: int) -> list[sqlite3.Row]:
         """Lo que el jugador escribió y el personaje aún no ha leído (sin los perdidos: esos no le llegan nunca)."""

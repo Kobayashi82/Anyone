@@ -45,14 +45,8 @@ GEMMA = ("You are a professional English (en) to Spanish (es) translator. Your g
          "sensitivities.\nProduce only the Spanish translation, without any additional explanations or commentary. "
          "Please translate the following English text into Spanish:\n\n\n{texto}")
 
-# La plantilla oficial de Hy-MT2 con contexto («Background Information»), tal cual: es la elegida para el 30B-A3B
-# (fase 9 de Anyone.md). El 1.8B traduce también el contexto, pero el 1.8B está descartado.
-HYMT = ("[Background Information]\n{fondo}\n\nPlease translate the following text into Spanish, taking the provided "
-        "background information into consideration.\n\n[Source Text]\n{texto}")
-
-# Sin la indicación de tuteo trata al jugador de usted o de ustedes
-FONDO = ("Text messages in a survival story between two strangers. In Spanish they address each other informally "
-         "(tú, never usted or ustedes). Recent conversation:\n{contexto}")
+# La plantilla y el fondo elegidos están en pc/traductor.py (lo que usa el juego)
+from pc.traductor import FONDO, HYMT  # noqa: E402
 
 BONSAI = ("Translate this text message into Spanish from Spain. It is written by {nombre}, a character in a survival "
           "story, texting a stranger. Their voice: {voz}\nKeep the tone, register, length, capitalization and "
