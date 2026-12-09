@@ -125,6 +125,7 @@ def test_director_cada_n_turnos(entorno, monkeypatch):
     juego.atender(db, ev, llms, ahora=T0 + 20)
     assert llm.llamadas[-1].pensar
     assert db.partida(pid)["estado_mundo"]["objetivo_tramo"] == "secure the shelter"
+    juego.cancelar_espera(db, pid)  # (si nadie contesta se iría: aquí no interesa)
     # el evento visible llega como suceso a los 30 minutos
     assert db.siguiente_evento(T0 + 20 + 29 * 60) is None
     ev = _siguiente(db, T0 + 20 + 30 * 60)

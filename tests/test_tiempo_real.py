@@ -47,6 +47,8 @@ def _estado(db, pid, **cambios):
     p = db.partida(pid)
     p["estado_mundo"].update(cambios)
     db.guardar_partida(pid, estado_mundo=p["estado_mundo"])
+    if cambios.get("en_comunicador") is False:
+        juego.cancelar_espera(db, pid)  # se ha ido: ya no espera respuesta
 
 
 @pytest.fixture

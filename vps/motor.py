@@ -34,6 +34,7 @@ MARGEN = {
     "suceso": {"apagado": 10 * 60, "ocupado": 30 * 60, "error": 15 * 60},
     "despertar": {"apagado": 5 * 60, "ocupado": 30 * 60, "error": 15 * 60},
 }
+SOLTAR_MARGEN = 5 * 60   # sin personajes en el comunicador ni eventos en este rato, el PC suelta el modelo
 VIGILANCIA = 60          # cada cuánto se pregunta al worker cómo está
 VIGILANCIA_SIN_PC = 20   # si no estaba disponible, más a menudo (para contestar en cuanto vuelva)
 
@@ -171,9 +172,23 @@ class Motor:
         else:
             self.db.x("UPDATE eventos SET estado = 'hecho', hecho = ?, error = NULL WHERE id = ?", time.time(), ev["id"])
             self._pc("disponible")
+            await self._soltar_si_nada()
         finally:
             self.en_curso = None
             self.bus.publicar(pid)
+
+    async def _soltar_si_nada(self):
+        """Tras un evento: si no queda nada que generar en un rato (el personaje se ha ido), el PC suelta el modelo
+        y GPU Swap lo descarga si nadie más lo usa. Si falla, no pasa nada: GPU Swap lo descarga al rato sin uso."""
+        soltar = getattr(self.llms.get("fondo"), "soltar", None)
+        if soltar is None or not juego.nada_pronto(self.db, time.time(), SOLTAR_MARGEN):
+            return
+        try:
+            d = await asyncio.to_thread(soltar)
+            log.info("nada pendiente: el PC suelta el modelo%s",
+                     f" ({', '.join(d['descargados'])})" if d.get("descargados") else "")
+        except NoDisponible as e:
+            log.info("no he podido pedir al PC que suelte el modelo: %s", e)
 
     async def _sin_pc(self, ev, e: NoDisponible):
         ahora = time.time()

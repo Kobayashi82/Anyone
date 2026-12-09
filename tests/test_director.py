@@ -126,6 +126,8 @@ def _forzar(db, pid, **estado):
     p = db.partida(pid)
     p["estado_mundo"].update(estado)
     db.guardar_partida(pid, estado_mundo=p["estado_mundo"])
+    if estado.get("en_comunicador") is False:
+        juego.cancelar_espera(db, pid)  # se ha ido: ya no espera respuesta
 
 
 def test_final_decidido_y_vivido(entorno):

@@ -51,3 +51,7 @@ class Worker:
 
     def estado(self) -> dict:
         return self._pedir("GET", "/estado", timeout=5)
+
+    def soltar(self) -> dict:
+        """No hay nada que generar en un rato: el PC suelta el modelo (si nadie más lo usa)."""
+        return self._pedir("POST", "/soltar", {}, timeout=20)

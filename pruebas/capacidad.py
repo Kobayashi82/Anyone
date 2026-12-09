@@ -194,12 +194,7 @@ def resolver(llm, p: dict, prep: dict, eleccion: str, resultado: str, ayuda: boo
 def esquema_turno(p: dict) -> dict:
     e_ = p["estado"]
     limite = (p["biblia"].get("canal") or {}).get("limite_caracteres") or 0
-    esq = esquemas.respuesta_personaje(list(e_["recursos"]), e_["inventario"], limite)
-    esq["properties"].pop("opciones")
-    esq["required"].remove("opciones")
-    esq["properties"]["eleccion"] = o_nulo(texto(3, 300))
-    esq["required"].append("eleccion")
-    return esq
+    return esquemas.respuesta_personaje(list(e_["recursos"]), e_["inventario"], limite)
 
 
 def turno(llm, p: dict, suceso: str, guia: dict, pensar: bool, obligado: bool) -> dict:
@@ -277,7 +272,7 @@ def jugar(llm, p: dict, sesiones: int, pensar: bool, rng: random.Random):
         if s == sesiones - 1:
             break
         vuelta = d.get("siguiente_despertar") or {"en_minutos": 60, "motivo": "?"}
-        eleccion = d.get("eleccion") or vuelta["motivo"]
+        eleccion = (d.get("eleccion") or {}).get("que") or vuelta["motivo"]
         riesgo = next((o["riesgo"] for o in guia["decision"]["opciones"]
                        if o["que"].lower()[:25] in eleccion.lower()), "medio")
         res = dados.tirar(riesgo, rng)

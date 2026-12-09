@@ -1,5 +1,5 @@
 {
-  "primer_mensaje": "The communicator just started working and for the first time you have a chance to reach someone. This is your very first message: 1-3 short messages. Start in the middle of what is happening to you. Don't introduce yourself: no name, no job, no summary of your situation. You don't know yet if anyone is listening.",
+  "primer_mensaje": "The communicator just started working and for the first time you have a chance to reach someone. This is your very first message: one or two short messages at most. Start in the middle of what is happening to you. Don't introduce yourself: no name, no job, no summary of your situation. You don't know yet if anyone is listening.",
   "jugador": "They wrote:\n$mensajes",
   "vuelta": "You are back at the communicator after $minutos minutes ($motivo).\n$pendientes",
   "vuelta_sin_mensajes": "Nobody wrote while you were away. Don't recap your situation: they already know it. Tell them only what's new (something you did, saw, found out or decided), or check if they're still there. One short message is fine.",
@@ -64,5 +64,17 @@
     "empeora": "getting worse"
   },
   "continuacion": "# This story continues an earlier one\n\nThe player already lived a story in this world. Start where it ended: same world, some time later, with what happened as the past. If the character survived, it is the same person (same name, background and voice; they remember the person who helped them, who may or may not be the same now). If they died, the new character is someone connected to them or to what happened. Use the random combination above only as inspiration: continuity with the earlier story comes first.\n\n$anterior",
-  "repetido": "Careful: everything you were about to send repeats what you already told them. Say something new, or just one short line."
+  "repetido": "Careful: everything you were about to send repeats what you already told them. Say something new, or just one short line.",
+  "primer_gancho": "The situation: $gancho",
+  "guia_sistema": "- Your tone: $tono",
+  "guia_turno": "# If they ask\n$preguntas\n\n# If they say they'll contact someone in their world\nBelieve them and react like a person would (hope, doubt, relief), but nothing changes for you yet: you'll find out later what comes of it.\n\n# This conversation\n$pasos\nGo through these naturally, following what they say. One thing at a time: don't cram them into one message. Skip any step already covered in the conversation above: never tell them again something you already told them.\n\n# The decision ahead\n$decision\nWhen you get to it, put the options to them in your own words (not as a list) and ask what they'd do. They may suggest something else: judge it. Once it's decided (by them, or by you if they don't help), say what you'll do and leave: fill siguiente_despertar with the minutes it takes and eleccion with what you'll do and its risk.\n$obligado",
+  "guia_opcion": "- $que (cost: $coste; risk $riesgo; about $minutos min)",
+  "sesion_cerrar": "You've been at the communicator long enough. Settle the decision now (choose yourself if they haven't), say what you'll do and leave.",
+  "sesion_forzar": "You have to leave now: this is your last message for a while. Settle the decision (choose yourself if they haven't), say what you'll do and go. siguiente_despertar is required.",
+  "vuelta_guia": "While you were away: $que_paso\n$ayuda$pendientes\nTell them what happened in your own words, briefly (not everything at once), then move on. Update your state (cambios_estado) to match what happened.",
+  "vuelta_ayuda": "News about the help they contacted: $texto\n",
+  "espera": "Nobody has answered for $minutos minutes. You can't stand at the device waiting forever: there are things you need to do. Send one short message (they'll see it later) and leave to do something useful; come back later to check. If you were going to carry out a decision, go and do it (eleccion).",
+  "momento_inicio": "starts",
+  "momento_sigue": "goes on from here",
+  "guia_conversacion": "\n# The conversation so far\n$resumen\n\n$conversacion\n"
 }

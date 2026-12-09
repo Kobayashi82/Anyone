@@ -6,6 +6,7 @@ no da turno (juego, pausa, GPU ocupada demasiado tiempo), contesta 503 {"ocupado
 
     POST /generar  {mensajes, esquema, pensar, nombre?, max_tokens?, prioridad: "rapida"|"fondo"}
     GET  /estado   lo que lleva hecho y `bloqueo`: si GPU Swap tiene la GPU bloqueada (juego, pausa), el motivo
+    POST /soltar   el VPS no tiene nada que generar en un rato: GPU Swap descarga el modelo si nadie más lo usa
 
 Configuración en data/worker.json (se crea con una clave al azar la primera vez):
     {"host": "10.0.0.2", "puerto": 8097, "clave": "..."}
@@ -27,7 +28,7 @@ from pathlib import Path
 
 from pc import gpuswap_cliente
 from pc.gpuswap_cliente import Denegado
-from pc.llm import LLM, Cortado
+from pc.llm import LLM, MODELO, Cortado, recurso
 
 DATOS = Path(__file__).resolve().parent.parent / "data"
 CONFIG = DATOS / "worker.json"
@@ -87,6 +88,16 @@ def generar(peticion: dict) -> tuple[int, dict]:
                  "tokens_salida": r.tokens_salida, "fin": r.fin}
 
 
+def soltar() -> tuple[int, dict]:
+    """Nada que hacer en un rato (el personaje se ha ido): que GPU Swap descargue el modelo si nadie más lo usa."""
+    if estado["generando"]:
+        return 200, {"descargados": []}
+    hechos = gpuswap_cliente.suelto("anyone", [recurso(MODELO)])
+    if hechos:
+        log.info("modelo suelto: %s", ", ".join(hechos))
+    return 200, {"descargados": hechos or []}
+
+
 class Manejador(BaseHTTPRequestHandler):
     clave = ""
 
@@ -112,6 +123,8 @@ class Manejador(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._autorizado():
             return self._responder(401, {"error": "clave"})
+        if self.path == "/soltar":
+            return self._responder(*soltar())
         if self.path != "/generar":
             return self._responder(404, {"error": "ruta"})
         try:

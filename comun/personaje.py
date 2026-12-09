@@ -29,7 +29,9 @@ def ficha(biblia: dict, idioma: str = "en") -> str:
                      sabe=_lista(p["sabe"], "-"))
 
 
-def mensajes_turno(partida: dict, suceso: str, idioma: str = "en", mecanica: str = "") -> list[dict]:
+def mensajes_turno(partida: dict, suceso: str, idioma: str = "en", mecanica: str = "", nivel: int = 0) -> list[dict]:
+    """nivel: 0 normal, 1 toca cerrar la sesión, 2 tiene que irse ya (ver comun/guia.py)."""
+    from comun import guia
     b, e, m = partida["biblia"], partida["estado"], partida["memoria"]
     tx = prompts.textos(idioma)
     p = b["personaje"]
@@ -40,6 +42,12 @@ def mensajes_turno(partida: dict, suceso: str, idioma: str = "en", mecanica: str
         ficha=ficha(b, idioma), voz=p["voz"], ejemplos=_lista(p["ejemplos_voz"], "-"))
     if canal.get("limite_caracteres"):
         sistema += "\n- " + prompts.t(tx["limite_caracteres"], limite=canal["limite_caracteres"])
+    g = m.get("guia")
+    if g:
+        sistema += "\n" + guia.para_sistema(g, idioma)
+        texto_guia = guia.para_turno(g, nivel, idioma) + "\n"
+    else:
+        texto_guia = {0: "", 1: tx["sesion_cerrar"] + "\n", 2: tx["sesion_forzar"] + "\n"}[nivel]
     usuario = prompts.rellenar(
         idioma, "personaje_turno", nombre=p["nombre"],
         hora=e["hora_mundo"], ubicacion=e["ubicacion"], actividad=e["actividad"], salud=e["salud"],
@@ -54,7 +62,8 @@ def mensajes_turno(partida: dict, suceso: str, idioma: str = "en", mecanica: str
         papel=b["papel_jugador"],
         resumen=m.get("resumen") or tx["sin_resumen"],
         conversacion=conversacion(partida, idioma),
-        suceso=suceso)
+        suceso=suceso,
+        guia=texto_guia)
     if mecanica == "mensajes":
         usuario += "\n" + tx["dispositivo_encendido"]
     return [{"role": "system", "content": sistema}, {"role": "user", "content": usuario}]
@@ -75,15 +84,16 @@ def conversacion(partida: dict, idioma: str = "en", ultimos: int = MENSAJES_EN_C
     return "\n".join(lineas) or tx["sin_conversacion"]
 
 
-def turno(llm, partida: dict, suceso: str, idioma: str = "en", mecanica: str = ""):
+def turno(llm, partida: dict, suceso: str, idioma: str = "en", mecanica: str = "", nivel: int = 0):
     """Pide un turno al Personaje y lo aplica a la partida. Devuelve el resultado del llm.
-    mecanica: la del canal; con «mensajes», al irse dice si deja el dispositivo encendido (recibe mensajes)."""
+    mecanica: la del canal; con «mensajes», al irse dice si deja el dispositivo encendido (recibe mensajes).
+    nivel: 0 normal, 1 toca cerrar la sesión, 2 tiene que irse en este turno (el esquema lo obliga)."""
     e = partida["estado"]
     limite = (partida["biblia"].get("canal") or {}).get("limite_caracteres") or 0
     esquema = esquemas.respuesta_personaje(list(e["recursos"]), e["inventario"], limite,
-                                           dispositivo=mecanica == "mensajes")
+                                           dispositivo=mecanica == "mensajes", irse=nivel >= 2)
     tx = prompts.textos(idioma)
-    mensajes = mensajes_turno(partida, suceso, idioma, mecanica)
+    mensajes = mensajes_turno(partida, suceso, idioma, mecanica, nivel)
     anteriores = [m["texto"] for m in partida["conversacion"] if m["autor"] == "personaje"][-ANTERIORES:]
     for intento in range(2):
         r = idioma_mod.llamar(llm, mensajes, esquema, idioma, tx["recordatorio_idioma"],

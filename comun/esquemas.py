@@ -120,19 +120,23 @@ def _nombre(nombres: list[str]) -> dict:
     return {"type": "string", "enum": list(nombres)} if nombres else texto(2, 120)
 
 
+MENSAJES_MAX = 2  # por turno: normalmente uno (lo pide el prompt); el tope corta las ráfagas
+
+
 def respuesta_personaje(recursos: list[str], inventario: list[str], limite: int = 0,
-                        dispositivo: bool = False) -> dict:
+                        dispositivo: bool = False, irse: bool = False) -> dict:
     """El esquema de cada turno lleva los nombres exactos de los recursos y del inventario: así los cambios siempre
     se pueden aplicar (sin esto el modelo escribe «phone_battery» o «bateria» en vez de «phone battery»).
-    dispositivo: al irse, dice si deja el dispositivo encendido y con cobertura (los mensajes le llegan, ✓✓)."""
+    dispositivo: al irse, dice si deja el dispositivo encendido y con cobertura (los mensajes le llegan, ✓✓).
+    irse: tiene que irse en este turno (siguiente_despertar obligatorio)."""
     vuelta = {"en_minutos": entero(5, 1440), "motivo": texto(3, 480), "mensaje_respaldo": texto(3, 1200)}
     if dispositivo:
         vuelta["dispositivo_encendido"] = {"type": "boolean"}
     return obj({
         # Con límite del canal (SMS: 160), un margen: la gramática corta a media frase si se pasa justo del tope
         "mensajes": lista(obj({"texto": texto(1, int(limite * 1.5) if limite else 1800),
-                               "retraso_seg": entero(0, 600)}), 1, 6),
-        "opciones": lista(texto(1, 120), 0, 3),
+                               "retraso_seg": entero(0, 600)}), 1, MENSAJES_MAX),
+        "eleccion": o_nulo(obj({"que": texto(3, 300), "riesgo": {"type": "string", "enum": RIESGOS}})),
         "accion": o_nulo(obj({"descripcion": texto(5, 600), "riesgo": {"type": "string", "enum": RIESGOS}})),
         "cambios_estado": obj({
             "ubicacion": texto(2, 160),
@@ -147,7 +151,7 @@ def respuesta_personaje(recursos: list[str], inventario: list[str], limite: int 
         }, opcionales=("ubicacion", "actividad", "salud_cambio", "heridas_nuevas", "recursos_cambio",
                        "recursos_nuevos", "inventario_mas", "inventario_menos")),
         "hechos_nuevos": lista(texto(5, 600), 0, 3),
-        "siguiente_despertar": o_nulo(obj(vuelta)),
+        "siguiente_despertar": obj(vuelta) if irse else o_nulo(obj(vuelta)),
     })
 
 

@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS retos (
 );
 """
 
-PRIORIDAD = {"respuesta": 1, "despertar": 2, "suceso": 2, "final": 2, "director": 3, "biblia": 4, "resumen": 5}
+PRIORIDAD = {"respuesta": 1, "despertar": 2, "suceso": 2, "final": 2, "espera": 2, "director": 3, "biblia": 4, "resumen": 5}
 
 
 class DB:
