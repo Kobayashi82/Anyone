@@ -1,7 +1,9 @@
 """Servidor web del orquestador (aiohttp): la API del juego y la página.
 
-Va detrás de Caddy + Authelia en kobayashi82.net/anyone/ (ANYONE_PREFIJO=/anyone): el usuario llega en la cabecera
-Remote-User. Las rutas de la página son relativas, así que también funciona en un subdominio propio.
+Cuentas propias (vps/cuentas.py): usuario y contraseña, sesión en una cookie (o Authorization: Bearer, para la APK),
+invitaciones que crea el administrador. Con ANYONE_AUTHELIA=1 (mientras Authelia siga delante) también vale el
+usuario de la cabecera Remote-User; sin Authelia delante NO se puede activar: cualquiera podría mandar esa cabecera.
+Las rutas de la página son relativas, así que funciona en un subdominio propio o bajo un prefijo.
 
 Configuración por variables de entorno (en el VPS, /etc/anyone/anyone.conf):
     ANYONE_DB            ruta de la base de datos (data/anyone.db)
@@ -9,7 +11,8 @@ Configuración por variables de entorno (en el VPS, /etc/anyone/anyone.conf):
     WORKER_URL           el worker del PC (http://10.0.0.2:8097)
     WORKER_CLAVE         su clave
     ANYONE_PREFIJO       ruta bajo la que se publica («/anyone»; vacío en un subdominio propio)
-    ANYONE_USUARIO_DEV   solo para probar en local sin Authelia: usuario fijo
+    ANYONE_AUTHELIA      1: fiarse de Remote-User (solo con Authelia delante)
+    ANYONE_USUARIO_DEV   solo para probar en local: usuario fijo
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from aiohttp import web
 
-from vps import juego, webpush
+from vps import cuentas, juego, webpush
 from vps.db import DB
 from vps.motor import Motor
 from vps.worker_cliente import Worker
@@ -41,11 +44,39 @@ HHMM = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
 log = logging.getLogger("servidor")
 
 
-def usuario(req: web.Request):
-    nombre = req.headers.get("Remote-User", "").strip() or os.environ.get("ANYONE_USUARIO_DEV", "")
+def _token(req: web.Request) -> str | None:
+    a = req.headers.get("Authorization", "")
+    return a[7:].strip() if a.startswith("Bearer ") else req.cookies.get(cuentas.COOKIE)
+
+
+def usuario_o_nada(req: web.Request):
+    db: DB = req.app["db"]
+    u = cuentas.usuario_de_sesion(db, _token(req))
+    if u is not None:
+        return u
+    nombre = req.headers.get("Remote-User", "").strip() if req.app["authelia"] else ""
+    nombre = nombre or os.environ.get("ANYONE_USUARIO_DEV", "")
     if not nombre:
-        raise web.HTTPUnauthorized(text="Sin usuario (falta Authelia)")
-    return req.app["db"].usuario(nombre)
+        return None
+    u = db.usuario(nombre)
+    if not u["admin"] and u["clave_hash"] is None:  # entró por Authelia (o en pruebas): es de casa
+        db.x("UPDATE usuarios SET admin = 1 WHERE id = ?", u["id"])
+        u = db.usuario(nombre)
+    return u
+
+
+def usuario(req: web.Request):
+    u = usuario_o_nada(req)
+    if u is None:
+        raise web.HTTPUnauthorized(text="Sin sesión")
+    return u
+
+
+def admin(req: web.Request):
+    u = usuario(req)
+    if not u["admin"]:
+        raise web.HTTPForbidden(text="Solo el administrador")
+    return u
 
 
 def partida_del_usuario(req: web.Request) -> dict:
@@ -146,7 +177,135 @@ def escribiendo(db: DB, pid: int, ahora: float) -> bool:
 
 async def yo(req):
     u = usuario(req)
-    return web.json_response({"nombre": u["nombre"], "idioma_ui": u["idioma_ui"]})
+    return web.json_response({"nombre": u["nombre"], "idioma_ui": u["idioma_ui"], "admin": bool(u["admin"]),
+                              "tiene_clave": u["clave_hash"] is not None,
+                              "limite": None if u["admin"] else cuentas.PARTIDAS_ACTIVAS_MAX})
+
+
+# --- cuentas -------------------------------------------------------------------------------------------------------
+
+def _ip(req: web.Request) -> str:
+    # Detrás de Caddy (que pone X-Forwarded-For; solo él llega a 127.0.0.1)
+    return req.headers.get("X-Forwarded-For", "").split(",")[-1].strip() or (req.remote or "")
+
+
+def _con_sesion(req: web.Request, u, cuerpo: dict) -> web.Response:
+    token = cuentas.nueva_sesion(req.app["db"], u["id"], req.headers.get("User-Agent", ""))
+    r = web.json_response({**cuerpo, "nombre": u["nombre"], "token": token})
+    seguro = req.secure or req.headers.get("X-Forwarded-Proto") == "https"
+    r.set_cookie(cuentas.COOKIE, token, max_age=cuentas.SESION_DIAS * 86400, httponly=True, secure=seguro,
+                 samesite="Lax", path="/")
+    return r
+
+
+async def _datos(req) -> dict:
+    try:
+        d = await req.json()
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise web.HTTPBadRequest(text="JSON") from None
+    if not isinstance(d, dict):
+        raise web.HTTPBadRequest(text="JSON")
+    return d
+
+
+async def entrar(req):
+    d = await _datos(req)
+    nombre, clave = str(d.get("nombre", "")).strip(), str(d.get("clave", ""))
+    freno: cuentas.Freno = req.app["freno"]
+    claves = ["ip:" + _ip(req), "nombre:" + nombre.lower()]
+    if freno.bloqueado(claves):
+        raise web.HTTPTooManyRequests(text="Demasiados intentos: prueba dentro de un rato")
+    u = cuentas.entrar(req.app["db"], nombre, clave)
+    if u is None:
+        freno.fallo(claves)
+        raise web.HTTPUnauthorized(text="Usuario o contraseña incorrectos")
+    return _con_sesion(req, u, {"ok": True})
+
+
+async def salir(req):
+    cuentas.cerrar_sesion(req.app["db"], _token(req))
+    r = web.json_response({"ok": True})
+    r.del_cookie(cuentas.COOKIE, path="/")
+    return r
+
+
+async def cambiar_clave(req):
+    u = usuario(req)
+    d = await _datos(req)
+    nueva = str(d.get("nueva", ""))
+    if u["clave_hash"] is not None:  # la primera vez (entrando por Authelia) no hay actual que pedir
+        freno: cuentas.Freno = req.app["freno"]
+        claves = ["ip:" + _ip(req), "nombre:" + u["nombre"].lower()]
+        if freno.bloqueado(claves):
+            raise web.HTTPTooManyRequests(text="Demasiados intentos: prueba dentro de un rato")
+        if not cuentas.comprobar_clave(str(d.get("actual", "")), u["clave_hash"]):
+            freno.fallo(claves)
+            raise web.HTTPForbidden(text="La contraseña actual no es esa")
+    error = cuentas.validar_clave(nueva)
+    if error:
+        raise web.HTTPBadRequest(text=error)
+    cuentas.poner_clave(req.app["db"], u["id"], nueva)
+    return web.json_response({"ok": True})
+
+
+async def ver_invitacion(req):
+    """Pública: ¿vale este código? (la página de registro lo mira antes de pedir los datos)."""
+    inv = cuentas.invitacion_valida(req.app["db"], req.match_info["codigo"])
+    if inv is None:
+        raise web.HTTPNotFound(text="Esta invitación no existe, ya se usó o ha caducado.")
+    de = req.app["db"].uno("SELECT nombre FROM usuarios WHERE id = ?", inv["de_usuario_id"])
+    return web.json_response({"de": de["nombre"] if de else "", "caduca": inv["caduca"]})
+
+
+async def registro(req):
+    d = await _datos(req)
+    freno: cuentas.Freno = req.app["freno"]
+    claves = ["ip:" + _ip(req)]
+    if freno.bloqueado(claves):
+        raise web.HTTPTooManyRequests(text="Demasiados intentos: prueba dentro de un rato")
+    u, error = cuentas.registrar(req.app["db"], str(d.get("codigo", "")), str(d.get("nombre", "")).strip(),
+                                 str(d.get("clave", "")))
+    if u is None:
+        if error.startswith("invitación"):
+            freno.fallo(claves)
+        raise web.HTTPBadRequest(text=error)
+    if d.get("idioma_ui") in ("es", "en"):
+        req.app["db"].x("UPDATE usuarios SET idioma_ui = ? WHERE id = ?", d["idioma_ui"], u["id"])
+    return _con_sesion(req, u, {"ok": True})
+
+
+async def invitaciones(req):
+    admin(req)
+    db: DB = req.app["db"]
+    ahora = time.time()
+    pendientes = db.q("SELECT codigo, creada, caduca FROM invitaciones WHERE usada_por IS NULL AND caduca > ? "
+                      "ORDER BY creada DESC", ahora)
+    usuarios = db.q("SELECT u.id, u.nombre, u.admin, u.creado, (SELECT COUNT(*) FROM partidas p WHERE "
+                    "p.usuario_id = u.id) AS partidas, (SELECT COUNT(*) FROM partidas p WHERE p.usuario_id = u.id "
+                    "AND p.estado IN ('creando', 'activa')) AS activas FROM usuarios u ORDER BY u.creado")
+    return web.json_response({"invitaciones": [dict(f) for f in pendientes],
+                              "usuarios": [{**dict(f), "admin": bool(f["admin"])} for f in usuarios]})
+
+
+async def nueva_invitacion(req):
+    u = admin(req)
+    return web.json_response({"codigo": cuentas.nueva_invitacion(req.app["db"], u["id"])})
+
+
+async def borrar_invitacion(req):
+    admin(req)
+    req.app["db"].x("DELETE FROM invitaciones WHERE codigo = ? AND usada_por IS NULL", req.match_info["codigo"])
+    return web.json_response({"ok": True})
+
+
+def _cabe_otra(db: DB, u):
+    """Las personas invitadas: como mucho PARTIDAS_ACTIVAS_MAX partidas a la vez (creando o activas)."""
+    if u["admin"]:
+        return
+    n = db.uno("SELECT COUNT(*) AS n FROM partidas WHERE usuario_id = ? AND estado IN ('creando', 'activa')",
+               u["id"])["n"]
+    if n >= cuentas.PARTIDAS_ACTIVAS_MAX:
+        raise web.HTTPConflict(text=f"Ya tienes {n} partidas en marcha: termina o abandona una antes de empezar otra")
 
 
 async def idioma_ui(req):
@@ -182,6 +341,7 @@ async def nueva_partida(req):
         raise web.HTTPBadRequest(text="duración") from None
     if not (1 <= minimo < maximo <= 60):
         raise web.HTTPBadRequest(text="duración")
+    _cabe_otra(req.app["db"], u)
     tono = d.get("tono", "balanced")
     if tono not in ("balanced", "more humor", "more drama"):
         raise web.HTTPBadRequest(text="tono")
@@ -352,6 +512,7 @@ async def continuar(req):
     ya = db.uno("SELECT id FROM partidas WHERE partida_anterior_id = ?", p["id"])
     if ya:
         return web.json_response({"id": ya["id"]})
+    _cabe_otra(db, u)
     pid = db.nueva_partida(u["id"], p["brief"], idioma=p["idioma"], anterior=p["id"])
     req.app["motor"].despertar()
     return web.json_response({"id": pid})
@@ -428,12 +589,15 @@ async def manifiesto(req):
 
 # --- arranque ------------------------------------------------------------------------------------------------------
 
-def crear_app(db: DB, llms: dict, prefijos: tuple[str, ...] = ("",)) -> web.Application:
+def crear_app(db: DB, llms: dict, prefijos: tuple[str, ...] = ("",), authelia: bool = False) -> web.Application:
     """prefijos: rutas bajo las que responde la página («» en un subdominio propio, «/anyone» en el dominio
-    principal). Puede haber varias a la vez, para pasar de una a otra sin romper nada."""
+    principal). Puede haber varias a la vez, para pasar de una a otra sin romper nada.
+    authelia: fiarse de la cabecera Remote-User (solo si Authelia va delante)."""
     app = web.Application(client_max_size=64 * 1024)
     app["db"] = db
     app["motor"] = Motor(db, llms)
+    app["authelia"] = authelia
+    app["freno"] = cuentas.Freno()
     for p in prefijos:
         p = p.rstrip("/")
         app.router.add_get(p + "/", inicio)
@@ -441,6 +605,14 @@ def crear_app(db: DB, llms: dict, prefijos: tuple[str, ...] = ("",)) -> web.Appl
         app.router.add_get(p + "/manifest.webmanifest", manifiesto)
         app.router.add_get(p + "/api/yo", yo)
         app.router.add_post(p + "/api/yo/idioma", idioma_ui)
+        app.router.add_post(p + "/api/yo/clave", cambiar_clave)
+        app.router.add_post(p + "/api/entrar", entrar)
+        app.router.add_post(p + "/api/salir", salir)
+        app.router.add_get(p + "/api/invitacion/{codigo}", ver_invitacion)
+        app.router.add_post(p + "/api/registro", registro)
+        app.router.add_get(p + "/api/invitaciones", invitaciones)
+        app.router.add_post(p + "/api/invitaciones", nueva_invitacion)
+        app.router.add_delete(p + "/api/invitaciones/{codigo}", borrar_invitacion)
         app.router.add_get(p + "/api/pc", estado_pc)
         app.router.add_get(p + "/api/partidas", partidas)
         app.router.add_post(p + "/api/partidas", nueva_partida)
@@ -484,7 +656,8 @@ def main():
     # ANYONE_PREFIJO: «/anyone» si también se publica en kobayashi82.net/anyone/ (Caddy sin quitar el prefijo, así
     # Authelia vuelve ahí tras el login). La raíz responde siempre (subdominio propio).
     prefijo = os.environ.get("ANYONE_PREFIJO", "").rstrip("/")
-    app = crear_app(DB(ruta_db), llms, ("", prefijo) if prefijo else ("",))
+    app = crear_app(DB(ruta_db), llms, ("", prefijo) if prefijo else ("",),
+                    authelia=os.environ.get("ANYONE_AUTHELIA", "") == "1")
     web.run_app(app, host=os.environ.get("ANYONE_HOST", "127.0.0.1"), port=int(os.environ.get("ANYONE_PUERTO", 4040)),
                 access_log=None, shutdown_timeout=5)
 

@@ -18,6 +18,23 @@ CREATE TABLE IF NOT EXISTS usuarios (
     idioma_ui TEXT NOT NULL DEFAULT 'es',
     creado REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sesiones (
+    id INTEGER PRIMARY KEY,
+    huella TEXT NOT NULL UNIQUE,       -- SHA-256 de la clave de sesión (la clave solo la tiene el navegador)
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+    dispositivo TEXT NOT NULL DEFAULT '',
+    creada REAL NOT NULL,
+    usada REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS invitaciones (
+    id INTEGER PRIMARY KEY,
+    codigo TEXT NOT NULL UNIQUE,
+    de_usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+    creada REAL NOT NULL,
+    caduca REAL NOT NULL,
+    usada_por INTEGER REFERENCES usuarios(id),
+    usada_at REAL
+);
 CREATE TABLE IF NOT EXISTS dispositivos (
     id INTEGER PRIMARY KEY,
     usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
@@ -125,12 +142,15 @@ class DB:
         nuevas = {"mensajes": {"recibido_at": "REAL", "leido_at": "REAL", "perdido": "INTEGER NOT NULL DEFAULT 0",
                                "notificado": "INTEGER NOT NULL DEFAULT 0", "original": "TEXT", "texto_es": "TEXT"},
                   "eventos": {"fallo_desde": "REAL"},
-                  "partidas": {"compartir": "TEXT"}}
+                  "partidas": {"compartir": "TEXT"},
+                  "usuarios": {"clave_hash": "TEXT", "admin": "INTEGER NOT NULL DEFAULT 0"}}
         for tabla, columnas in nuevas.items():
             hay = {f["name"] for f in self.con.execute(f"PRAGMA table_info({tabla})")}
             for col, tipo in columnas.items():
                 if col not in hay:
                     self.con.execute(f"ALTER TABLE {tabla} ADD COLUMN {col} {tipo}")
+                    if (tabla, col) == ("usuarios", "admin"):  # los de antes entraban por Authelia: el dueño
+                        self.con.execute("UPDATE usuarios SET admin = 1")
                     if (tabla, col) == ("mensajes", "notificado"):  # lo de antes no se avisa
                         self.con.execute("UPDATE mensajes SET notificado = 1")
                     if (tabla, col) == ("mensajes", "texto_es"):  # «original» (9-dic) se usó una hora: texto = inglés

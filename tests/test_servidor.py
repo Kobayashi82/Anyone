@@ -17,7 +17,7 @@ class SinPC:
 
 def _con_cliente(tmp_path, prueba):
     async def correr():
-        app = crear_app(DB(tmp_path / "a.db"), {"rapida": SinPC(), "fondo": SinPC()})
+        app = crear_app(DB(tmp_path / "a.db"), {"rapida": SinPC(), "fondo": SinPC()}, authelia=True)
         async with TestClient(TestServer(app)) as c:
             await prueba(c)
     asyncio.run(correr())
@@ -66,7 +66,7 @@ def test_pagina_y_estado_pc(tmp_path):
 
 def test_con_prefijo_y_en_la_raiz(tmp_path):
     async def correr():
-        app = crear_app(DB(tmp_path / "a.db"), {"rapida": SinPC(), "fondo": SinPC()}, ("", "/anyone"))
+        app = crear_app(DB(tmp_path / "a.db"), {"rapida": SinPC(), "fondo": SinPC()}, ("", "/anyone"), authelia=True)
         async with TestClient(TestServer(app)) as c:
             for base in ("", "/anyone"):
                 assert (await c.get(base + "/")).status == 200

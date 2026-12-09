@@ -74,6 +74,22 @@ const EN = {
   'Copiar el enlace': 'Copy the link', 'Copiado': 'Copied', 'Dejar de compartir': 'Stop sharing', 'Cerrar': 'Close',
   '¿Dejar de compartir? El enlace dejará de funcionar.': 'Stop sharing? The link will stop working.',
   'Partida compartida: solo lectura.': 'Shared game: read only.',
+  'Entrar': 'Sign in', 'Usuario': 'Username', 'Contraseña': 'Password',
+  '¿No tienes cuenta? Hace falta una invitación de quien lleva Anyone.': "No account? You need an invitation from whoever runs Anyone.",
+  'Te han invitado': "You're invited", 'Elige un usuario': 'Choose a username', 'Elige una contraseña': 'Choose a password',
+  'De 3 a 24 letras o números (sin espacios; vale «.», «_» y «-»).': 'From 3 to 24 letters or digits (no spaces; «.», «_» and «-» are fine).',
+  'Al menos 8 caracteres.': 'At least 8 characters.', 'Crear la cuenta': 'Create the account',
+  'Esta invitación no existe, ya se usó o ha caducado. Pide otra.': "This invitation doesn't exist, was already used or has expired. Ask for another one.",
+  'Te invita': 'Invited by',
+  'Ponte una contraseña: pronto Anyone dejará de pasar por Authelia y entrarás con tu usuario y esta contraseña.':
+    "Set a password: Anyone will soon stop going through Authelia and you'll sign in with your username and this password.",
+  'La actual': 'Current one', 'La nueva': 'New one', 'Guardar': 'Save', 'Guardada.': 'Saved.',
+  'Invitaciones': 'Invitations', 'Cada enlace sirve para crear una cuenta, una sola vez, durante 7 días.':
+    'Each link creates one account, once, within 7 days.',
+  'Crear una invitación': 'Create an invitation', 'Personas': 'People', 'Cerrar sesión': 'Sign out',
+  'Copiar': 'Copy', 'Quitar': 'Remove', 'caduca': 'expires', 'partidas': 'games', 'en marcha': 'running',
+  'administrador': 'admin', 'Puedes tener': 'You can have', 'partidas en marcha a la vez.': 'games running at once.',
+  'Tu cuenta': 'Your account',
 }
 const FINALES = { rescate: 'rescate', salvarse_solo: 'salvarse_solo', muerte: 'muerte', final_abierto: 'final_abierto', agridulce: 'agridulce' }
 const FINALES_ES = { salvarse_solo: 'se salvó solo', final_abierto: 'final abierto' }
@@ -95,6 +111,11 @@ async function api(ruta, opciones = {}) {
     headers: opciones.body ? { 'Content-Type': 'application/json' } : {},
     body: opciones.body ? JSON.stringify(opciones.body) : undefined,
   })
+  if (r.status === 401 && !COMPARTIDA && !['entrar', 'registro'].includes(vistaActual)) {
+    // Sin sesión: a entrar, y luego de vuelta aquí
+    sessionStorage.setItem('anyone-volver', location.hash)
+    location.hash = '#/entrar'
+  }
   if (!r.ok) throw new Error(await r.text() || r.status)
   return r.json()
 }
@@ -136,13 +157,15 @@ async function pc() {
 // --- vistas ----------------------------------------------------------------------------------------------------
 
 let temporizador = null
+let yo = null             // la cuenta (api/yo); null sin sesión
 let partidaAbierta = null
 let vistaActual = 'lista'
 
 function mostrar(vista) {
   vistaActual = vista
-  for (const v of ['lista', 'nueva', 'chat', 'historia']) $('#vista-' + v).hidden = v !== vista
-  $('#atras').hidden = vista === 'lista' || (COMPARTIDA && vista === 'chat')
+  for (const v of ['lista', 'nueva', 'chat', 'historia', 'entrar', 'registro', 'cuenta']) $('#vista-' + v).hidden = v !== vista
+  $('#atras').hidden = ['lista', 'entrar', 'registro'].includes(vista) || (COMPARTIDA && vista === 'chat')
+  $('#cuenta').hidden = vista !== 'lista' || !yo
   $('#marca').hidden = vista === 'chat'
   $('#cabecera-chat').hidden = vista !== 'chat'
   $('#menu').hidden = vista !== 'chat' || !!COMPARTIDA
@@ -613,6 +636,165 @@ if (hayPush && !enMarco && !COMPARTIDA) {
   })
 }
 
+// --- cuentas ------------------------------------------------------------------------------------------------------
+
+async function cargarYo() {
+  try { yo = await api('yo') } catch { yo = null; return }
+  // El idioma de los avisos lo decide el servidor con el de la interfaz: que coincida con el de esta página
+  if (yo.idioma_ui !== idioma) api('yo/idioma', { method: 'POST', body: { idioma_ui: idioma } }).catch(() => {})
+  $('#cuenta').classList.toggle('pendiente', !yo.tiene_clave)
+  if (vistaActual === 'lista') $('#cuenta').hidden = false
+}
+
+function mostrarError(id, err) {
+  const e = $(id)
+  e.textContent = err ? err.message || String(err) : ''
+  e.hidden = !err
+}
+
+function vistaEntrar() {
+  mostrar('entrar')
+  partidaAbierta = null
+  mostrarError('#error-entrar', null)
+  $('#form-entrar').nombre.focus()
+}
+
+$('#form-entrar').onsubmit = async (e) => {
+  e.preventDefault()
+  const f = e.target
+  const boton = f.querySelector('[type=submit]')
+  boton.disabled = true
+  try {
+    await api('entrar', { method: 'POST', body: { nombre: f.nombre.value.trim(), clave: f.clave.value } })
+    f.reset()
+    await cargarYo()
+    location.hash = sessionStorage.getItem('anyone-volver') || '#/'
+    sessionStorage.removeItem('anyone-volver')
+  } catch (err) {
+    mostrarError('#error-entrar', err)
+  } finally {
+    boton.disabled = false
+  }
+}
+
+let codigoInvitacion = ''
+async function vistaRegistro(codigo) {
+  mostrar('registro')
+  partidaAbierta = null
+  codigoInvitacion = codigo
+  mostrarError('#error-registro', null)
+  $('#form-registro').hidden = true
+  $('#registro-mal').hidden = true
+  $('#registro-de').textContent = ''
+  try {
+    const inv = await api('invitacion/' + encodeURIComponent(codigo))
+    $('#registro-de').textContent = inv.de ? `${t('Te invita')} ${inv.de}.` : ''
+    $('#form-registro').hidden = false
+  } catch {
+    $('#registro-mal').hidden = false
+  }
+}
+
+$('#form-registro').onsubmit = async (e) => {
+  e.preventDefault()
+  const f = e.target
+  const boton = f.querySelector('[type=submit]')
+  boton.disabled = true
+  try {
+    await api('registro', { method: 'POST', body: {
+      codigo: codigoInvitacion, nombre: f.nombre.value.trim(), clave: f.clave.value, idioma_ui: idioma,
+    } })
+    f.reset()
+    await cargarYo()
+    location.hash = '#/'
+  } catch (err) {
+    mostrarError('#error-registro', err)
+  } finally {
+    boton.disabled = false
+  }
+}
+
+const enlaceInvitacion = (codigo) => new URL('#/invitacion/' + codigo, location.href.split('#')[0]).href
+
+function fila(...hijos) {
+  const d = el('div', 'fila')
+  d.append(...hijos)
+  return d
+}
+
+async function vistaCuenta() {
+  mostrar('cuenta')
+  partidaAbierta = null
+  await cargarYo()
+  if (!yo) return
+  $('#cuenta-nombre').textContent = yo.nombre
+  $('#cuenta-sin-clave').hidden = yo.tiene_clave
+  $('#campo-actual').hidden = !yo.tiene_clave
+  $('#cuenta-limite').hidden = !yo.limite
+  $('#cuenta-limite').textContent = yo.limite ? `${t('Puedes tener')} ${yo.limite} ${t('partidas en marcha a la vez.')}` : ''
+  mostrarError('#error-clave', null)
+  $('#admin').hidden = !yo.admin
+  if (yo.admin) pintarAdmin()
+}
+
+async function pintarAdmin() {
+  let d
+  try { d = await api('invitaciones') } catch { return }
+  const inv = $('#invitaciones')
+  inv.replaceChildren()
+  for (const i of d.invitaciones) {
+    const copiar = el('button', 'boton pequeño', t('Copiar'))
+    copiar.onclick = async () => {
+      try { await navigator.clipboard.writeText(enlaceInvitacion(i.codigo)) } catch { prompt('', enlaceInvitacion(i.codigo)) }
+      copiar.textContent = t('Copiado')
+    }
+    const quitar = el('button', 'boton pequeño peligro', t('Quitar'))
+    quitar.onclick = async () => { await api('invitaciones/' + i.codigo, { method: 'DELETE' }).catch(() => {}); pintarAdmin() }
+    inv.append(fila(el('span', 'crece', enlaceInvitacion(i.codigo)),
+      el('small', 'nota', `${t('caduca')} ${hora(i.caduca)}`), copiar, quitar))
+  }
+  const us = $('#usuarios')
+  us.replaceChildren()
+  for (const u of d.usuarios) {
+    us.append(fila(el('span', 'crece', u.nombre + (u.admin ? ` · ${t('administrador')}` : '')),
+      el('small', 'nota', `${u.partidas} ${t('partidas')} · ${u.activas} ${t('en marcha')}`)))
+  }
+}
+
+$('#invitar').onclick = async () => {
+  try {
+    const { codigo } = await api('invitaciones', { method: 'POST' })
+    try { await navigator.clipboard.writeText(enlaceInvitacion(codigo)) } catch { /* se copia desde la lista */ }
+  } catch (err) {
+    alert(t('Error') + ': ' + err.message)
+  }
+  pintarAdmin()
+}
+
+$('#form-clave').onsubmit = async (e) => {
+  e.preventDefault()
+  const f = e.target
+  try {
+    await api('yo/clave', { method: 'POST', body: { actual: f.actual.value, nueva: f.nueva.value } })
+    f.reset()
+    mostrarError('#error-clave', null)
+    alert(t('Guardada.'))
+    vistaCuenta()
+  } catch (err) {
+    mostrarError('#error-clave', err)
+  }
+}
+
+$('#salir').onclick = async () => {
+  // Los avisos de este dispositivo eran de esta cuenta: fuera también
+  await desactivarAvisos().catch(() => {})
+  await api('salir', { method: 'POST' }).catch(() => {})
+  yo = null
+  sessionStorage.removeItem('anyone-volver')
+  location.hash = '#/entrar'
+}
+$('#cuenta').onclick = () => { location.hash = '#/cuenta' }
+
 // --- menú y navegación -------------------------------------------------------------------------------------------
 
 $('#menu').onclick = () => { $('#hoja').hidden = false }
@@ -697,6 +879,10 @@ function ruta() {
   const mh = h.match(/^#\/p\/(\d+)\/historia$/)
   if (mh) return vistaHistoria(+mh[1])
   partidaAbierta = null
+  if (h === '#/entrar') return vistaEntrar()
+  const mi = h.match(/^#\/invitacion\/([\w-]+)$/)
+  if (mi) return vistaRegistro(mi[1])
+  if (h === '#/cuenta') return vistaCuenta()
   if (h === '#/nueva') return vistaNueva()
   vistaLista()
 }
@@ -706,11 +892,8 @@ aplicarTextos()
 if (COMPARTIDA) {
   $('#pc').hidden = true
 } else {
-  api('yo').then((u) => {
-    // El idioma de los avisos lo decide el servidor con el de la interfaz: que coincida con el de esta página
-    if (u.idioma_ui !== idioma) api('yo/idioma', { method: 'POST', body: { idioma_ui: idioma } }).catch(() => {})
-  }).catch(() => {})
+  if (!/^#\/(entrar|invitacion\/)/.test(location.hash)) cargarYo()
   pc()
-  setInterval(() => { if (partidaAbierta === null) pc() }, 15000)
+  setInterval(() => { if (partidaAbierta === null && yo) pc() }, 15000)
 }
 ruta()

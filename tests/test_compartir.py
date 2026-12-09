@@ -16,7 +16,7 @@ A, B = {"Remote-User": "ana"}, {"Remote-User": "beto"}
 
 def _con_cliente(tmp_path, prueba, prefijos=("",)):
     async def correr():
-        app = crear_app(DB(tmp_path / "a.db"), {"rapida": SinPC(), "fondo": SinPC()}, prefijos)
+        app = crear_app(DB(tmp_path / "a.db"), {"rapida": SinPC(), "fondo": SinPC()}, prefijos, authelia=True)
         async with TestClient(TestServer(app)) as c:
             await prueba(c, app["db"])
     asyncio.run(correr())

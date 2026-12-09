@@ -22,6 +22,9 @@
     <span class="pc" id="pc" title=""><span class="punto"></span><span class="pc-texto" id="pc-texto">PC</span></span>
     <button class="idioma" id="idioma" title="Idioma / Language">EN</button>
     <button class="menu" id="menu" hidden aria-label="Más">⋯</button>
+    <button class="cuenta" id="cuenta" hidden aria-label="Tu cuenta" title="Tu cuenta">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+    </button>
   </div>
 </header>
 
@@ -111,6 +114,63 @@
       </div>
       <button type="submit" class="enviar" aria-label="Enviar">➤</button>
     </form>
+  </section>
+
+  <!-- Entrar -->
+  <section id="vista-entrar" class="vista" hidden>
+    <h1 data-t="Entrar">Entrar</h1>
+    <form id="form-entrar" class="form">
+      <label class="campo"><span data-t="Usuario">Usuario</span>
+        <input name="nombre" autocomplete="username" autocapitalize="none" required></label>
+      <label class="campo"><span data-t="Contraseña">Contraseña</span>
+        <input name="clave" type="password" autocomplete="current-password" required></label>
+      <p class="error" id="error-entrar" hidden></p>
+      <div class="acciones"><button type="submit" class="boton primario" data-t="Entrar">Entrar</button></div>
+      <p class="nota" data-t="¿No tienes cuenta? Hace falta una invitación de quien lleva Anyone.">¿No tienes cuenta? Hace falta una invitación de quien lleva Anyone.</p>
+    </form>
+  </section>
+
+  <!-- Registro con una invitación -->
+  <section id="vista-registro" class="vista" hidden>
+    <h1 data-t="Te han invitado">Te han invitado</h1>
+    <p class="nota" id="registro-de"></p>
+    <form id="form-registro" class="form">
+      <label class="campo"><span data-t="Elige un usuario">Elige un usuario</span>
+        <input name="nombre" autocomplete="username" autocapitalize="none" minlength="3" maxlength="24"
+               pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,23}" required>
+        <small class="nota" data-t="De 3 a 24 letras o números (sin espacios; vale «.», «_» y «-»).">De 3 a 24 letras o números (sin espacios; vale «.», «_» y «-»).</small></label>
+      <label class="campo"><span data-t="Elige una contraseña">Elige una contraseña</span>
+        <input name="clave" type="password" autocomplete="new-password" minlength="8" required>
+        <small class="nota" data-t="Al menos 8 caracteres.">Al menos 8 caracteres.</small></label>
+      <p class="error" id="error-registro" hidden></p>
+      <div class="acciones"><button type="submit" class="boton primario" data-t="Crear la cuenta">Crear la cuenta</button></div>
+    </form>
+    <p class="nota" id="registro-mal" hidden data-t="Esta invitación no existe, ya se usó o ha caducado. Pide otra.">Esta invitación no existe, ya se usó o ha caducado. Pide otra.</p>
+  </section>
+
+  <!-- Tu cuenta -->
+  <section id="vista-cuenta" class="vista" hidden>
+    <h1 id="cuenta-nombre"></h1>
+    <p class="nota" id="cuenta-limite" hidden></p>
+    <p class="aviso-cuenta" id="cuenta-sin-clave" hidden data-t="Ponte una contraseña: pronto Anyone dejará de pasar por Authelia y entrarás con tu usuario y esta contraseña.">Ponte una contraseña: pronto Anyone dejará de pasar por Authelia y entrarás con tu usuario y esta contraseña.</p>
+    <form id="form-clave" class="form">
+      <h2 data-t="Contraseña">Contraseña</h2>
+      <label class="campo" id="campo-actual"><span data-t="La actual">La actual</span>
+        <input name="actual" type="password" autocomplete="current-password"></label>
+      <label class="campo"><span data-t="La nueva">La nueva</span>
+        <input name="nueva" type="password" autocomplete="new-password" minlength="8" required></label>
+      <p class="error" id="error-clave" hidden></p>
+      <div class="acciones"><button type="submit" class="boton primario" data-t="Guardar">Guardar</button></div>
+    </form>
+    <div id="admin" hidden>
+      <h2 data-t="Invitaciones">Invitaciones</h2>
+      <p class="nota" data-t="Cada enlace sirve para crear una cuenta, una sola vez, durante 7 días.">Cada enlace sirve para crear una cuenta, una sola vez, durante 7 días.</p>
+      <button class="boton" id="invitar" data-t="Crear una invitación">Crear una invitación</button>
+      <div id="invitaciones" class="lista-simple"></div>
+      <h2 data-t="Personas">Personas</h2>
+      <div id="usuarios" class="lista-simple"></div>
+    </div>
+    <div class="acciones"><button class="boton peligro" id="salir" data-t="Cerrar sesión">Cerrar sesión</button></div>
   </section>
 
   <!-- La historia completa (al terminar) -->
