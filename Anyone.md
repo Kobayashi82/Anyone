@@ -540,7 +540,7 @@ Las reglas que aplica el código están en `comun/reglas.py`; el Director (`comu
 - `pc/traductor.py` (worker POST /traducir) traduce en el mismo turno, también el mensaje de respaldo. Si no se puede (PC apagado), el turno sigue en inglés y un evento «traducir» lo hace cuando haya PC. Así se tradujeron también las partidas de antes.
 - La historia va siempre en inglés por dentro. Lo que escribe el jugador no se traduce.
 - Confirmado a ciegas contra Qwen4 escribiendo directamente en español: 15 a 6 para la traducción (`pruebas/espanol.py`). Qwen4 directo solo ganó cuando su versión era más corta.
-- Falta traducir la biblia que se enseña al final.
+- La biblia que se enseña al final se queda en inglés: el usuario dijo el 9-dic que no hace falta traducirla.
 
 1. Partidas en español con un **traductor**, en vez de que Bonsai escriba en español (lo hace peor). La historia sigue entera en inglés por dentro (biblia, estado, contexto); solo se traduce lo que lee el jugador: los mensajes del personaje y, al final, la biblia. Los mensajes del jugador en español no se traducen, porque Bonsai los entiende.
    - **Elegido (8-dic, prueba `pruebas/traduccion.py` con 63 mensajes reales): Hy-MT2 30B-A3B Q4_K_M en CPU**, en `E:\ProjectAI\LLM\Models\Traductores`.
