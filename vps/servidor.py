@@ -499,7 +499,7 @@ def publica(d: dict) -> dict:
 
 async def ver_compartida(req):
     p = _compartida(req)
-    html = (WEB / "index.html").read_text(encoding="utf-8")
+    html = pagina()
     html = html.replace("<head>", '<head>\n<meta name="robots" content="noindex">\n<script>window.COMPARTIDA = '
                         + json.dumps(req.match_info["clave"]) + "</script>", 1)
     return web.Response(text=html, content_type="text/html",
@@ -660,7 +660,16 @@ font-weight:700;text-decoration:none}small{color:#9a9893}ol{text-align:left;colo
 # --- página --------------------------------------------------------------------------------------------------------
 
 async def inicio(req):
-    return web.FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
+    return web.Response(text=pagina(), content_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
+def pagina() -> str:
+    """index.html con la versión de app.js y app.css en la URL (su fecha): al cambiarlos, la página (y la app de
+    Android, que abre esta web) los pide de nuevo aunque tuviera guardados los de antes."""
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    for f in ("app.js", "app.css"):
+        html = html.replace(f'"static/{f}"', f'"static/{f}?v={int((WEB / f).stat().st_mtime)}"')
+    return html
 
 
 async def trabajador(req):
@@ -735,6 +744,13 @@ def crear_app(db: DB, llms: dict, prefijos: tuple[str, ...] = ("",), authelia: b
         for t in app["tareas"]:
             t.cancel()
 
+    async def sin_cache(req, resp):
+        # La página (también la de la app de Android, que abre esta web) debe ver siempre el JS y el CSS de ahora:
+        # sin Cache-Control, el navegador los guarda por su cuenta. Con no-cache se revalidan (ETag, 304).
+        if "/static/" in req.path and "Cache-Control" not in resp.headers:
+            resp.headers["Cache-Control"] = "no-cache"
+
+    app.on_response_prepare.append(sin_cache)
     app.on_startup.append(arrancar)
     app.on_cleanup.append(parar)
     return app

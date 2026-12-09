@@ -189,6 +189,9 @@ async function vistaLista() {
   avisos()
   let lista = []
   try { lista = await api('partidas') } catch (e) { console.error(e) }
+  // Mientras llegaba la respuesta se pasó a otra vista (sin sesión: a «entrar»): ni pintar ni volver a programarse,
+  // o a los 8 s la lista vacía taparía el formulario de entrar
+  if (vistaActual !== 'lista') return
   const cont = $('#lista')
   cont.replaceChildren()
   for (const p of lista) {
