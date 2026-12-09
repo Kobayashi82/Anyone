@@ -93,8 +93,8 @@ def traducir(tipo: str, caso: dict, historial: list[tuple[str, str]]) -> tuple[s
                                           "stop": ["<|plamo:tag|>", "<|plamo:bos|>"]})
         return d["choices"][0]["message"]["content"].strip(), d["usage"]["completion_tokens"]
     if tipo == "bonsai":
-        from pc.llm import Bonsai
-        llm = Bonsai(registro=False)
+        from pc.llm import LLM
+        llm = LLM(registro=False)
         r = llm([{"role": "user", "content": BONSAI.format(nombre=caso["nombre"], voz=caso["voz"],
                                                            contexto=_contexto(caso), texto=caso["texto"])}],
                 {"type": "object", "properties": {"traduccion": {"type": "string"}}, "required": ["traduccion"]},

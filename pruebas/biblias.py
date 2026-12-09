@@ -16,12 +16,12 @@ import time
 from collections import Counter
 
 from comun import biblia, tablas
-from pc.llm import Bonsai
+from pc.llm import LLM
 from pruebas.comun import DATOS, chat, e, filtro, lista, pagina
 
 
 
-def generar_una(llm: Bonsai, n: int, pensar_pasos: bool = False) -> dict:
+def generar_una(llm: LLM, n: int, pensar_pasos: bool = False) -> dict:
     rng = random.Random(1000 + n)
     t = tablas.cargar()
     semilla = tablas.semilla(rng, t)
@@ -142,7 +142,7 @@ def main():
     args = ap.parse_args()
     carpeta = DATOS / args.carpeta
     carpeta.mkdir(parents=True, exist_ok=True)
-    llm = Bonsai()
+    llm = LLM()
     if not args.solo_html:
         for n in range(args.desde, args.desde + args.n):
             archivo = carpeta / f"{n:02d}.json"

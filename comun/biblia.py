@@ -2,7 +2,7 @@
 y primer mensaje del Personaje. La revisión no rehace nada (en la fase 0 rehacer no arreglaba lo que señalaba): sus
 notas se guardan en la biblia para que el Director las tenga en cuenta durante la partida.
 
-`llm(mensajes, esquema, pensar=..., nombre=...)` devuelve un objeto con `.datos` (dict); en el PC es pc.llm.Bonsai.
+`llm(mensajes, esquema, pensar=..., nombre=...)` devuelve un objeto con `.datos` (dict); en el PC es pc.llm.LLM.
 """
 
 from __future__ import annotations

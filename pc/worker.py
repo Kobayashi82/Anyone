@@ -1,4 +1,4 @@
-"""Worker IA del PC: el VPS le pide generaciones por WireGuard y él las hace con Bonsai, de una en una.
+"""Worker IA del PC: el VPS le pide generaciones por WireGuard y él las hace con el modelo de texto (Qwen4 en Strata), de una en una.
 
 No guarda nada ni sabe nada del juego: recibe mensajes + esquema y devuelve el JSON. Escucha solo en la IP de
 WireGuard (10.0.0.2) y pide una clave compartida (cabecera Authorization: Bearer). La GPU la reparte GPU Swap: si
@@ -27,7 +27,7 @@ from pathlib import Path
 
 from pc import gpuswap_cliente
 from pc.gpuswap_cliente import Denegado
-from pc.llm import Bonsai, Cortado
+from pc.llm import LLM, Cortado
 
 DATOS = Path(__file__).resolve().parent.parent / "data"
 CONFIG = DATOS / "worker.json"
@@ -64,7 +64,7 @@ def generar(peticion: dict) -> tuple[int, dict]:
     prioridad = peticion.get("prioridad", "fondo")
     if prioridad not in PRIORIDADES:
         return 400, {"error": "prioridad"}
-    llm = Bonsai(prioridad=prioridad, registro=False, insistir=False, espera_max=ESPERA_MAX[prioridad])
+    llm = LLM(prioridad=prioridad, registro=False, insistir=False, espera_max=ESPERA_MAX[prioridad])
     with cola:
         estado["generando"], estado["desde"] = peticion.get("nombre", "?"), time.time()
         try:

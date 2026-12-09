@@ -19,7 +19,7 @@ from collections import Counter
 
 from comun import dados, esquemas, personaje, prompts
 from comun.esquemas import entero, lista, obj, texto
-from pc.llm import Bonsai
+from pc.llm import LLM
 from pruebas.comun import DATOS, chat, e, filtro, lista as lista_html, pagina
 
 IDIOMA = "en"
@@ -70,7 +70,7 @@ def escribe_jugador(llm, partida: dict, personalidad: str, temerario: bool, ause
     return r.datos.get("mensaje", "…")
 
 
-def jugar(llm: Bonsai, partida: dict, n_mensajes: int, personalidad: str, rng: random.Random) -> dict:
+def jugar(llm: LLM, partida: dict, n_mensajes: int, personalidad: str, rng: random.Random) -> dict:
     tx = prompts.textos(IDIOMA)
     turnos = []
     pendiente_dados = None   # resultado de la última acción, para el siguiente turno
@@ -134,7 +134,7 @@ def jugar(llm: Bonsai, partida: dict, n_mensajes: int, personalidad: str, rng: r
     return {"turnos": turnos}
 
 
-def juzgar(llm: Bonsai, partida: dict) -> dict:
+def juzgar(llm: LLM, partida: dict) -> dict:
     b = partida["biblia"]
     nombre = b["personaje"]["nombre"]
     biblia_txt = json.dumps({k: b[k] for k in ("premisa", "reglas_mundo", "personaje", "canal", "papel_jugador")},
@@ -213,7 +213,7 @@ def main():
     args = ap.parse_args()
     carpeta = DATOS / args.destino
     carpeta.mkdir(parents=True, exist_ok=True)
-    llm = Bonsai()
+    llm = LLM()
     if not args.solo_html:
         for i, n in enumerate(args.biblias):
             archivo = carpeta / f"{n:02d}.json"

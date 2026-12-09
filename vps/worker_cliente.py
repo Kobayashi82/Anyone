@@ -1,4 +1,4 @@
-"""Cliente del worker del PC: se usa como el `llm` de comun/ (mismo contrato que pc.llm.Bonsai)."""
+"""Cliente del worker del PC: se usa como el `llm` de comun/ (mismo contrato que pc.llm.LLM)."""
 
 from __future__ import annotations
 

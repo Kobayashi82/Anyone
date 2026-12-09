@@ -46,7 +46,7 @@ decide, and no two games are alike.
 ## Technology
 
 - **Python** on the VPS (aiohttp, SQLite, Web Push) and on the PC.
-- **Bonsai 2.5 27B** running locally (llama.cpp, OpenAI-compatible endpoint).
+- **Qwen4 35B A3B** running locally, served by [Strata](https://github.com/Niko1221/Strata) through Llama-Swap (OpenAI-compatible endpoint).
 - **ComfyUI** with FLUX.2 Klein for pictures.
 - **Android** with FCM notifications.
 

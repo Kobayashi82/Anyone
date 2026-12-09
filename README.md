@@ -46,7 +46,7 @@ dos, y ninguna partida se parece a otra.
 ## Tecnología
 
 - **Python** en el VPS (aiohttp, SQLite, Web Push) y en el PC.
-- **Bonsai 2.5 27B** en local (llama.cpp, endpoint compatible con OpenAI).
+- **Qwen4 35B A3B** en local, servido por [Strata](https://github.com/Niko1221/Strata) a través de Llama-Swap (endpoint compatible con OpenAI).
 - **ComfyUI** con FLUX.2 Klein para las imágenes.
 - **Android** con notificaciones FCM.
 
