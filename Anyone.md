@@ -519,6 +519,19 @@ Las reglas que aplica el código están en `comun/reglas.py`; el Director (`comu
 3. Consecuencias con sus respaldos; límite de frecuencia; nada con plazo en horas de silencio.
 
 ### Fase 6 — App Android
+**Hecha (9-dic), en `app/` (ver app/README.md).** Descarga en `https://anyone.kobayashi82.net/app/`.
+- Capacitor 9, paquete `net.kobayashi82.anyone`. La app **abre la web del VPS** (`server.url`) en vez de llevarla
+  dentro: se entra con la misma cookie, el SSE funciona igual y los cambios de la web no piden APK nuevo. Sin red
+  enseña `www/index.html` («sin conexión», reintenta sola).
+- Login: el mismo usuario y contraseña de la web. No hay emparejamiento.
+- Avisos: FCM en el proyecto `kobanet-correo` de K-Mail. Lo nativo es un plugin propio «Anyone» (permiso y token)
+  y `AvisosService`; no se usa `@capacitor/push-notifications`. El VPS guarda los tokens en `dispositivos` (ligados
+  a la cuenta que entra) y `Motor.avisar_app` manda por FCM además de Web Push.
+- **Entrega confirmada**: mensajes FCM solo de datos y de prioridad alta. El servicio pinta el aviso aunque la app
+  esté cerrada y hace `POST api/push/recibido {id}`. Tabla `entregas` (id al azar, enviado, recibido). Probado en el
+  emulador con el proceso muerto: confirmado en unos 4 s. Lo usarán los retos (punto 4).
+- La clave de Firebase en el VPS: `/etc/anyone/fcm.json` (anyone, 600), copiada por instalar.sh de la de K-Mail.
+
 1. Capacitor con la misma web, FCM (proyecto de Firebase de K-Mail).
 2. Login propio por emparejamiento (como K-Mail); la ruta de la API sin Authelia.
 3. Servicio nativo pequeño para confirmar la entrega del push al VPS (con la app cerrada, la notificación la muestra Android sin ejecutar código de la app).

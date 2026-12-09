@@ -40,7 +40,11 @@ const EN = {
   'ayer': 'yesterday', 'Tú': 'You', 'No se pudo enviar': "Couldn't send", 'Error': 'Error',
   'Activa los avisos para enterarte cuando te escriba.': 'Turn on notifications to know when they text you.',
   'Activar avisos': 'Turn on notifications', 'Avisos activados en este dispositivo.': 'Notifications on for this device.',
-  'Desactivar': 'Turn off', 'Probar': 'Test',
+  'Desactivar': 'Turn off', 'Probar': 'Test', 'Ajustes': 'Settings',
+  'Avisos activados en este móvil.': 'Notifications on for this phone.',
+  'Las notificaciones de Anyone están desactivadas en Android.': "Anyone's notifications are turned off in Android.",
+  'Si no llegan con la app cerrada (Xiaomi): «Ajustes» → inicio automático y batería sin restricciones.':
+    "If they don't arrive with the app closed (Xiaomi): «Settings» → autostart and battery with no restrictions.",
   'Los avisos están bloqueados para esta página: actívalos en los ajustes del navegador.':
     'Notifications are blocked for this page: allow them in the browser settings.',
   'Para recibir avisos, abre Anyone en su propia pestaña.': 'To get notifications, open Anyone in its own tab.',
@@ -547,7 +551,47 @@ function claveBytes(b64) {
   return Uint8Array.from(s, (c) => c.charCodeAt(0))
 }
 
+// En la app de Android (Capacitor, app/): la misma página, pero los avisos van por FCM con el plugin nativo
+// «Anyone» (MainActivity.java), que da el token; el VPS lo guarda en «dispositivos». La WebView no tiene Web Push.
+const nativa = !!window.Capacitor?.isNativePlatform?.() && !COMPARTIDA
+const nativo = (metodo, datos = {}) => window.Capacitor.nativePromise('Anyone', metodo, datos)
+
+async function avisosApp() {
+  const texto = $('#avisos-texto')
+  const boton = $('#avisos-boton')
+  const ajustes = $('#avisos-ajustes')
+  $('#avisos').hidden = false
+  boton.hidden = false
+  ajustes.hidden = false
+  ajustes.onclick = () => nativo('abrirAjustes')
+  const e = await nativo('estado').catch(() => ({}))
+  if (e.permiso === 'denied') {
+    texto.textContent = t('Las notificaciones de Anyone están desactivadas en Android.')
+    boton.hidden = true
+  } else if (e.activados && e.permiso === 'granted') {
+    texto.textContent = t('Avisos activados en este móvil.') + ' ' +
+      t('Si no llegan con la app cerrada (Xiaomi): «Ajustes» → inicio automático y batería sin restricciones.')
+    boton.textContent = t('Desactivar')
+    boton.onclick = desactivarAvisos
+    $('#avisos-probar').hidden = false
+  } else {
+    texto.textContent = t('Activa los avisos para enterarte cuando te escriba.')
+    boton.textContent = t('Activar avisos')
+    boton.onclick = activarAvisos
+    ajustes.hidden = true
+  }
+}
+
+// Pide (si hace falta) el permiso y el token, y lo manda al VPS. También al abrir la app: el token puede cambiar
+// y así queda con la cuenta que haya entrado.
+async function activarApp() {
+  const { token } = await nativo('activar')
+  await api('dispositivos', { method: 'POST', body: { token } })
+  localStorage.setItem('anyone-fcm', token)
+}
+
 async function avisos() {
+  if (nativa) return avisosApp()
   const caja = $('#avisos')
   const texto = $('#avisos-texto')
   const boton = $('#avisos-boton')
@@ -590,6 +634,10 @@ async function avisos() {
 }
 
 async function activarAvisos() {
+  if (nativa) {
+    try { await activarApp() } catch (err) { if (!/denegado/.test(err.message)) alert(t('Error') + ': ' + err.message) }
+    return avisos()
+  }
   try {
     if (await Notification.requestPermission() !== 'granted') return avisos()
     registro = registro || await navigator.serviceWorker.register('sw.js')
@@ -604,6 +652,13 @@ async function activarAvisos() {
 }
 
 async function desactivarAvisos() {
+  if (nativa) {
+    const token = localStorage.getItem('anyone-fcm')
+    if (token) await api('dispositivos/baja', { method: 'POST', body: { token } }).catch(() => {})
+    localStorage.removeItem('anyone-fcm')
+    await nativo('desactivar').catch(() => {})
+    return avisos()
+  }
   const sus = registro && await registro.pushManager.getSubscription()
   if (sus) {
     await api('push/baja', { method: 'POST', body: { endpoint: sus.endpoint } }).catch(() => {})
@@ -617,7 +672,7 @@ $('#avisos-probar').onclick = async () => {
   alert(t(enviados ? 'Enviado. Debería llegar en unos segundos.' : 'No hay ningún dispositivo con avisos.'))
 }
 
-if (hayPush && !enMarco && !COMPARTIDA) {
+if (hayPush && !enMarco && !COMPARTIDA && !nativa) {
   navigator.serviceWorker.register('sw.js').then((r) => { registro = r }).catch(() => {})
   // Si el aviso se pulsa con la página ya abierta y el navegador no deja navegar desde el service worker
   navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.ir) location.href = e.data.ir })
@@ -635,6 +690,8 @@ async function cargarYo() {
   // El idioma de los avisos lo decide el servidor con el de la interfaz: que coincida con el de esta página
   if (yo.idioma_ui !== idioma) api('yo/idioma', { method: 'POST', body: { idioma_ui: idioma } }).catch(() => {})
   $('#cuenta').classList.toggle('pendiente', !yo.tiene_clave)
+  // En la app, con los avisos ya activados: el token de ahora, con esta cuenta
+  if (nativa) nativo('estado').then((e) => { if (e.activados && e.permiso === 'granted') return activarApp() }).catch(() => {})
   if (vistaActual === 'lista') $('#cuenta').hidden = false
 }
 

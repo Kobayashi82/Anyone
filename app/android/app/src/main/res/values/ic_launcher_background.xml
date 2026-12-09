@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Los colores de la web (vps/web/icono.svg) -->
+    <color name="ic_launcher_background">#16171A</color>
+    <color name="anyone_acento">#F0A83C</color>
+</resources>

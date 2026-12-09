@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icono pequeño de los avisos (blanco: Android lo tiñe) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineJoin="round"
+        android:pathData="M10,16a6,6 0 0,1 6,-6h32a6,6 0 0,1 6,6v22a6,6 0 0,1 -6,6H28l-11,9v-9h-1a6,6 0 0,1 -6,-6z"/>
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M26,21.5a6,6 0 1,1 8.8,5.3c-2,1.1 -2.8,2.4 -2.8,4.4"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M32,37.5m-3,0a3,3 0 1,0 6,0a3,3 0 1,0 -6,0"/>
+</vector>

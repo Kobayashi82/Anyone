@@ -1,0 +1,12 @@
+{
+  "appId": "net.kobayashi82.anyone",
+  "appName": "Anyone?",
+  "webDir": "www",
+  "server": {
+    "url": "https://anyone.kobayashi82.net/",
+    "errorPath": "index.html"
+  },
+  "android": {
+    "backgroundColor": "#16171a"
+  }
+}

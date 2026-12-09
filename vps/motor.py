@@ -7,8 +7,8 @@
 - En horas de silencio, lo que el personaje diría por su cuenta se aplaza (juego.Aplazar).
 - Cada poco pregunta al worker cómo está (encendido, GPU Swap con la GPU bloqueada por un juego…), para la página
   y para contestar lo pendiente cuando el PC vuelve.
-- Avisa a las páginas abiertas (Bus → SSE) cuando algo cambia, y manda Web Push de los mensajes que llegan a una
-  partida que nadie está mirando.
+- Avisa a las páginas abiertas (Bus → SSE) cuando algo cambia, y manda Web Push (navegador) y FCM (app de Android)
+  de los mensajes que llegan a una partida que nadie está mirando.
 """
 
 from __future__ import annotations
@@ -16,9 +16,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import secrets
 import time
 
-from vps import juego, webpush
+from vps import fcm, juego, webpush
 from vps.db import DB
 from vps.worker_cliente import NoDisponible
 
@@ -250,3 +251,26 @@ class Motor:
                 log.info("suscripción %s caducada: borrada", s["id"])
             except Exception as e:  # noqa: BLE001 — un aviso que no sale no para nada
                 log.warning("push a la suscripción %s: %s", s["id"], e)
+        self.avisar_app(p["usuario_id"], datos, pid)
+
+    def avisar_app(self, usuario_id: int, datos: dict, pid: int | None = None) -> int:
+        """FCM a cada móvil con la app de esa persona. Cada aviso lleva un id de entrega al azar que la app devuelve
+        al recibirlo (api/push/recibido). Devuelve cuántos han salido."""
+        if not fcm.disponible():
+            return 0
+        n = 0
+        for d in self.db.q("SELECT id, token_fcm FROM dispositivos WHERE usuario_id = ?", usuario_id):
+            entrega = secrets.token_urlsafe(12)
+            try:
+                fcm.enviar(d["token_fcm"], {**datos, "id": entrega}, colapso=f"partida{pid}" if pid else None)
+            except fcm.Caducado:
+                self.db.x("DELETE FROM dispositivos WHERE id = ?", d["id"])
+                log.info("dispositivo %s caducado: borrado", d["id"])
+                continue
+            except Exception as e:  # noqa: BLE001
+                log.warning("FCM al dispositivo %s: %s", d["id"], e)
+                continue
+            self.db.x("INSERT INTO entregas (id, dispositivo_id, partida_id, enviado) VALUES (?, ?, ?, ?)",
+                      entrega, d["id"], pid, time.time())
+            n += 1
+        return n

@@ -176,3 +176,48 @@ def test_fin_historia_y_continuar(tmp_path):
         assert d["historia"]["siguiente"] == r["id"]
         assert (await c.post(f"/api/partidas/{pid}/continuar", headers={"Remote-User": "beto"})).status == 404
     _con_cliente(tmp_path, prueba)
+
+
+def test_app_android(tmp_path, monkeypatch):
+    """La app de Android: token de FCM por cuenta, aviso por FCM con id de entrega y su confirmación, la descarga."""
+    from vps import fcm
+    enviados = []
+    monkeypatch.setattr(fcm, "disponible", lambda: True)
+    monkeypatch.setattr(fcm, "enviar", lambda token, datos, colapso=None: enviados.append((token, datos)))
+    carpeta = tmp_path / "app"
+    monkeypatch.setenv("ANYONE_APP", str(carpeta))
+    A, B = {"Remote-User": "ana"}, {"Remote-User": "bea"}
+    token = "t" * 40
+
+    async def prueba(c):
+        assert (await c.post("/api/dispositivos", json={"token": "corto"}, headers=A)).status == 400
+        assert (await c.post("/api/dispositivos", json={"token": token}, headers=A)).status == 200
+        assert (await c.post("/api/dispositivos", json={"token": token}, headers=A)).status == 200  # el mismo
+        assert (await (await c.get("/api/push", headers=A)).json())["dispositivos"] == 1
+        # el aviso de prueba sale por FCM con un id de entrega
+        assert (await (await c.post("/api/push/probar", headers=A)).json())["enviados"] == 1
+        (t, datos), = enviados
+        assert t == token and datos["id"] and datos["url"] == "#/"
+        db = c.server.app["db"]
+        assert db.uno("SELECT recibido FROM entregas WHERE id = ?", datos["id"])["recibido"] is None
+        # la confirmación no pide sesión; un id que no existe no hace nada
+        assert (await c.post("/api/push/recibido", json={"id": datos["id"]})).status == 200
+        assert (await c.post("/api/push/recibido", json={"id": "otro"})).status == 200
+        assert db.uno("SELECT recibido FROM entregas WHERE id = ?", datos["id"])["recibido"] is not None
+        # el mismo móvil, ahora con otra cuenta: pasa a ser de esa
+        await c.post("/api/dispositivos", json={"token": token}, headers=B)
+        assert (await (await c.get("/api/push", headers=A)).json())["dispositivos"] == 0
+        await c.post("/api/dispositivos/baja", json={"token": token}, headers=B)
+        assert (await (await c.get("/api/push", headers=B)).json())["dispositivos"] == 0
+        # la descarga: 404 hasta que se publica
+        assert (await c.get("/app/")).status == 404
+        carpeta.mkdir()
+        (carpeta / "Anyone.apk").write_bytes(b"PK apk")
+        (carpeta / "version.json").write_text('{"version": "1.0.0", "size": 2500000}')
+        r = await c.get("/app", allow_redirects=False)
+        assert r.status == 302 and r.headers["Location"] == "app/"
+        html = await (await c.get("/app/")).text()
+        assert "1.0.0" in html and "2.5 MB" in html
+        r = await c.get("/app/Anyone.apk")
+        assert r.status == 200 and await r.read() == b"PK apk"
+    _con_cliente(tmp_path, prueba)

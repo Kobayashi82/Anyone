@@ -96,6 +96,14 @@ CREATE TABLE IF NOT EXISTS suscripciones (
     auth TEXT NOT NULL,
     creado REAL NOT NULL
 );
+-- Avisos por FCM a la app de Android: cada uno con un id al azar que la app devuelve al recibirlo
+CREATE TABLE IF NOT EXISTS entregas (
+    id TEXT PRIMARY KEY,
+    dispositivo_id INTEGER NOT NULL,
+    partida_id INTEGER,
+    enviado REAL NOT NULL,
+    recibido REAL
+);
 CREATE TABLE IF NOT EXISTS ajustes (
     clave TEXT PRIMARY KEY,
     valor TEXT NOT NULL
@@ -160,6 +168,7 @@ class DB:
                                          "WHERE autor = 'jugador' AND leido_por_personaje = 1")
         self.con.execute("CREATE INDEX IF NOT EXISTS mensajes_aviso ON mensajes(notificado, enviado_at)")
         self.con.execute("CREATE UNIQUE INDEX IF NOT EXISTS partidas_compartir ON partidas(compartir)")
+        self.con.execute("CREATE UNIQUE INDEX IF NOT EXISTS dispositivos_token ON dispositivos(token_fcm)")
 
     def q(self, sql: str, *args) -> list[sqlite3.Row]:
         with self.cerrojo:

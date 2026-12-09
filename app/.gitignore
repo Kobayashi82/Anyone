@@ -1,0 +1,5 @@
+node_modules/
+dist/
+android/app/google-services.json
+android/keystore.properties
+android/keystore/

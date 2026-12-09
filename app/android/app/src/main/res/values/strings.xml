@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Anyone?</string>
+    <string name="title_activity_main">Anyone?</string>
+    <string name="package_name">net.kobayashi82.anyone</string>
+    <string name="custom_url_scheme">net.kobayashi82.anyone</string>
+    <!-- La web (lo mismo que server.url en capacitor.config.json): avisos, confirmación de entrega y token de FCM -->
+    <string name="servidor">https://anyone.kobayashi82.net/</string>
+    <string name="canal_avisos">Mensajes</string>
+    <string name="canal_avisos_desc">Un aviso cuando alguien te escribe</string>
+</resources>

@@ -531,8 +531,10 @@ async def continuar(req):
 
 async def push_estado(req):
     u = usuario(req)
-    n = req.app["db"].uno("SELECT COUNT(*) AS n FROM suscripciones WHERE usuario_id = ?", u["id"])["n"]
-    return web.json_response({"clave": req.app["motor"].vapid.publica, "suscripciones": n})
+    db: DB = req.app["db"]
+    n = db.uno("SELECT COUNT(*) AS n FROM suscripciones WHERE usuario_id = ?", u["id"])["n"]
+    m = db.uno("SELECT COUNT(*) AS n FROM dispositivos WHERE usuario_id = ?", u["id"])["n"]
+    return web.json_response({"clave": req.app["motor"].vapid.publica, "suscripciones": n, "dispositivos": m})
 
 
 async def push_suscribir(req):
@@ -575,8 +577,84 @@ async def push_probar(req):
                 db.x("DELETE FROM suscripciones WHERE id = ?", s["id"])
             except Exception as e:  # noqa: BLE001
                 log.warning("push de prueba: %s", e)
-        return n
+        return n + req.app["motor"].avisar_app(u["id"], datos)
     return web.json_response({"enviados": await asyncio.to_thread(enviar)})
+
+
+# --- la app de Android (FCM) ---------------------------------------------------------------------------------------
+
+async def dispositivo_alta(req):
+    """La app registra su token de FCM (al entrar y cada vez que Firebase lo renueva)."""
+    u = usuario(req)
+    d = await req.json()
+    token = str(d.get("token") or "")
+    if not 20 <= len(token) <= 4096:
+        raise web.HTTPBadRequest(text="token")
+    req.app["db"].x("INSERT INTO dispositivos (usuario_id, token_fcm, creado) VALUES (?, ?, ?) "
+                    "ON CONFLICT(token_fcm) DO UPDATE SET usuario_id = excluded.usuario_id", u["id"], token, time.time())
+    return web.json_response({"ok": True})
+
+
+async def dispositivo_baja(req):
+    u = usuario(req)
+    d = await req.json()
+    req.app["db"].x("DELETE FROM dispositivos WHERE usuario_id = ? AND token_fcm = ?", u["id"], str(d.get("token")))
+    return web.json_response({"ok": True})
+
+
+async def push_recibido(req):
+    """La app confirma que le ha llegado un aviso (sin sesión: el id de entrega es al azar y de un solo uso)."""
+    try:
+        entrega = str((await req.json()).get("id") or "")[:64]
+    except (ValueError, AttributeError):
+        raise web.HTTPBadRequest(text="id") from None
+    req.app["db"].x("UPDATE entregas SET recibido = ? WHERE id = ? AND recibido IS NULL", time.time(), entrega)
+    return web.json_response({"ok": True})
+
+
+def _carpeta_app() -> Path:
+    return Path(os.environ.get("ANYONE_APP", "/var/lib/anyone/app"))
+
+
+async def a_la_app(req):
+    raise web.HTTPFound("app/")
+
+
+async def pagina_app(req):
+    """La descarga del APK (lo deja ahí app/compilar.ps1 -Publicar, con su version.json)."""
+    try:
+        info = json.loads((_carpeta_app() / "version.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise web.HTTPNotFound(text="Todavía no hay app publicada") from None
+    mb = info.get("size", 0) / 1e6
+    html = APP_HTML.replace("{version}", str(info.get("version", "?"))).replace("{mb}", f"{mb:.1f}")
+    return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
+async def descargar_app(req):
+    apk = _carpeta_app() / "Anyone.apk"
+    if not apk.is_file():
+        raise web.HTTPNotFound()
+    return web.FileResponse(apk, headers={"Cache-Control": "no-cache",
+                                          "Content-Type": "application/vnd.android.package-archive",
+                                          "Content-Disposition": 'attachment; filename="Anyone.apk"'})
+
+
+APP_HTML = """<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anyone? para Android</title><link rel="icon" href="../static/icono.svg">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#16171a;color:#e8e6e3;
+font:16px/1.5 system-ui,sans-serif}main{max-width:26rem;padding:2rem;text-align:center}img{width:96px}
+a.b{display:inline-block;margin:1rem 0;padding:.8rem 1.6rem;border-radius:.6rem;background:#f0a83c;color:#16171a;
+font-weight:700;text-decoration:none}small{color:#9a9893}ol{text-align:left;color:#c9c6c1}</style></head>
+<body><main><img src="../static/icono.svg" alt=""><h1>Anyone? para Android</h1>
+<p>Versión {version} · {mb} MB</p><a class="b" href="Anyone.apk">Descargar el APK</a>
+<ol><li>Ábrelo en el móvil y permite instalar apps de esa fuente.</li>
+<li>Entra con tu usuario y contraseña de siempre.</li>
+<li>En «Tu cuenta», activa los avisos.</li>
+<li>Xiaomi: inicio automático activado y batería «sin restricciones», o los avisos no llegarán con la app cerrada.</li></ol>
+<small>Es la misma web, con avisos que llegan aunque la app esté cerrada.</small></main></body></html>
+"""
 
 
 # --- página --------------------------------------------------------------------------------------------------------
@@ -632,6 +710,12 @@ def crear_app(db: DB, llms: dict, prefijos: tuple[str, ...] = ("",), authelia: b
         app.router.add_post(p + "/api/push", push_suscribir)
         app.router.add_post(p + "/api/push/baja", push_baja)
         app.router.add_post(p + "/api/push/probar", push_probar)
+        app.router.add_post(p + "/api/push/recibido", push_recibido)
+        app.router.add_post(p + "/api/dispositivos", dispositivo_alta)
+        app.router.add_post(p + "/api/dispositivos/baja", dispositivo_baja)
+        app.router.add_get(p + "/app", a_la_app)
+        app.router.add_get(p + "/app/", pagina_app)
+        app.router.add_get(p + "/app/Anyone.apk", descargar_app)
         app.router.add_post(p + "/api/partidas/{id}/mensajes", escribir)
         app.router.add_post(p + "/api/partidas/{id}/terminar", terminar)
         app.router.add_post(p + "/api/partidas/{id}/continuar", continuar)

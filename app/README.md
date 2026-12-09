@@ -1,0 +1,56 @@
+# Anyone? para Android
+
+La misma web de `https://anyone.kobayashi82.net/` dentro de una app (Capacitor 9, paquete `net.kobayashi82.anyone`),
+con avisos que llegan aunque la app esté cerrada y que confirman su entrega al VPS.
+
+- **La página no va dentro del APK**: la app abre la web del VPS (`server.url` en `capacitor.config.json`). Los cambios
+  de la web llegan sin sacar otro APK. Solo se lleva dentro `www/index.html`, la pantalla «sin conexión».
+- **Se entra igual que en la web**: usuario y contraseña, con la sesión en la cookie de la WebView.
+- **Avisos**: la web detecta la app (`Capacitor.isNativePlatform()`) y, en vez de Web Push, usa el plugin nativo
+  «Anyone» (`MainActivity.java`), que pide el permiso y da el token de FCM. La web lo manda a `api/dispositivos`.
+- **Confirmar la entrega**: el VPS (`vps/fcm.py`) manda mensajes FCM *solo de datos* y de prioridad alta. Android
+  despierta `AvisosService.java` aunque la app esté cerrada. El servicio pinta el aviso y hace
+  `POST api/push/recibido {id}`, que rellena `entregas.recibido`. Con mensajes *notification*, Android los pintaría
+  sin ejecutar nada de la app y no habría forma de saberlo. Al tocar el aviso se abre esa partida.
+- **Firebase**: el proyecto `kobanet-correo`, el mismo de K-Mail, donde la app es otra app Android.
+
+## Lo que no está en git
+
+| Archivo | Qué es | Dónde guardarlo |
+|---|---|---|
+| `android/app/google-services.json` | Configuración de Firebase de la app | Se vuelve a bajar de la consola de Firebase (Configuración del proyecto → Tus apps → Anyone) |
+| `android/keystore/anyone.jks` + `android/keystore.properties` | La firma del APK y su contraseña | **Vaultwarden**. Sin ellos no se puede actualizar la app instalada: habría que desinstalarla |
+| `/etc/anyone/fcm.json` (en el VPS) | Clave de la cuenta de servicio de Firebase | La copia `vps/instalar.sh` desde `/etc/projectai/fcm.json` (la de K-Mail) |
+
+## Compilar y publicar
+
+Hace falta en el PC: Node 24, JDK 21 y el SDK de Android con `JAVA_HOME` y `ANDROID_HOME` de usuario (como K-Mail).
+La primera vez, `npm install` en esta carpeta.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File app\compilar.ps1              # deja app\dist\Anyone-<versión>.apk
+powershell -ExecutionPolicy Bypass -File app\compilar.ps1 -Publicar    # y lo sube a https://anyone.kobayashi82.net/app/
+```
+
+Para sacar una versión nueva, sube `versionCode` y `versionName` en `android/app/build.gradle`, y `version` en
+`package.json`. El APK y su `version.json` quedan en `/var/lib/anyone/app` y los sirve el propio servidor de Anyone
+(`/app/`).
+
+## Instalar en el móvil
+
+1. Abre `https://anyone.kobayashi82.net/app/` en el móvil, descarga el APK y ábrelo. Android pedirá permitir
+   instalar apps de esa fuente.
+2. Entra con tu usuario y contraseña.
+3. En la lista de partidas, pulsa **Activar avisos**. «Probar» manda uno de prueba.
+4. **Xiaomi (MIUI)**: Ajustes → Aplicaciones → Anyone? → *Inicio automático* activado y *Ahorro de batería: Sin
+   restricciones*. Sin eso, al quitar la app de recientes MIUI la detiene y los avisos no llegan hasta abrirla. El
+   botón «Ajustes» de los avisos abre esa ficha.
+
+## Probar contra un servidor local
+
+Cambia a mano `server.url` en `capacitor.config.json` a `http://10.0.2.2:4041/` y añade `"cleartext": true`.
+Cambia también `servidor` en `android/app/src/main/res/values/strings.xml`. Luego `npx cap sync android` y
+`assembleDebug`. En el emulador (`kdtest`, imagen *google_apis*, que trae FCM), `10.0.2.2` es el PC. Después
+**devuélvelo todo como estaba** antes de compilar la versión de verdad.
+
+Al reinstalar o tras un *force-stop*, Android no entrega avisos FCM hasta que se abre la app una vez. Es normal.

@@ -29,6 +29,13 @@ rm -rf "$DESTINO.viejo"
 mkdir -p "$DATOS" /etc/anyone
 chown anyone:nogroup "$DATOS"
 chmod 750 "$DATOS"
+# El APK de Android (lo sube app/compilar.ps1 -Publicar) y la página que lo descarga: /app/
+install -d -o root -g nogroup -m 755 "$DATOS/app"
+
+# Avisos a la app (FCM): la clave de la cuenta de servicio del proyecto de Firebase de K-Mail (kobanet-correo)
+if [ -f /etc/projectai/fcm.json ]; then
+	install -o anyone -g nogroup -m 600 /etc/projectai/fcm.json /etc/anyone/fcm.json
+fi
 
 if [ ! -f "$CONF" ]; then
 	CLAVE=${WORKER_CLAVE:-}

@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="canal_avisos">Messages</string>
+    <string name="canal_avisos_desc">A notification when someone writes to you</string>
+</resources>
