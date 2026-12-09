@@ -531,6 +531,8 @@ Las reglas que aplica el código están en `comun/reglas.py`; el Director (`comu
   esté cerrada y hace `POST api/push/recibido {id}`. Tabla `entregas` (id al azar, enviado, recibido). Probado en el
   emulador con el proceso muerto: confirmado en unos 4 s. Lo usarán los retos (punto 4).
 - La clave de Firebase en el VPS: `/etc/anyone/fcm.json` (anyone, 600), copiada por instalar.sh de la de K-Mail.
+- **Actualizador propio y Ajustes (1.0.1, 9-dic)**: la app se actualiza sola desde `/app/version.json`, como K-Radar.
+  «Tu cuenta» pasa a ser «Ajustes», con idioma, avisos, app y cuenta. La versión sale de `app/package.json`.
 
 1. Capacitor con la misma web, FCM (proyecto de Firebase de K-Mail).
 2. Login propio por emparejamiento (como K-Mail); la ruta de la API sin Authelia.

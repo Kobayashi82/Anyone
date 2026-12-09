@@ -8,4 +8,7 @@
     <string name="servidor">https://anyone.kobayashi82.net/</string>
     <string name="canal_avisos">Mensajes</string>
     <string name="canal_avisos_desc">Un aviso cuando alguien te escribe</string>
+    <string name="canal_app">La app</string>
+    <string name="actualizada">Anyone actualizada a %1$s</string>
+    <string name="actualizada_abrir">Toca para abrirla</string>
 </resources>

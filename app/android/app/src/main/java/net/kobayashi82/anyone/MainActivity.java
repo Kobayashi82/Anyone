@@ -137,6 +137,72 @@ public class MainActivity extends BridgeActivity {
             FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener(t -> call.resolve());
         }
 
+        // --- actualizaciones (Actualizador) ---------------------------------------------------------------
+
+        /** La versión instalada y la publicada: {actual, codigo, version, hay, tamano}. */
+        @PluginMethod
+        public void buscarActualizacion(PluginCall call) {
+            new Thread(() -> {
+                JSObject r = new JSObject();
+                long codigo = Actualizador.codigoActual(getContext());
+                r.put("actual", Actualizador.versionActual(getContext()));
+                r.put("codigo", codigo);
+                try {
+                    org.json.JSONObject v = Actualizador.publicada(getContext());
+                    r.put("version", v.optString("version"));
+                    r.put("tamano", v.optLong("size"));
+                    r.put("hay", v.optLong("code") > codigo);
+                    call.resolve(r);
+                } catch (Exception e) {
+                    call.reject("No se pudo consultar la versión publicada: " + e.getMessage());
+                }
+            }).start();
+        }
+
+        /**
+         * Descarga e instala la versión publicada. Sin permiso para instalar apps, abre esa pantalla de Android y
+         * devuelve {permiso: false}. El progreso y el final llegan como evento «actualizacion»:
+         * {estado: descargando|instalando|hecho|cancelado|error, progreso, error}.
+         */
+        @PluginMethod
+        public void actualizar(PluginCall call) {
+            if (!Actualizador.puedeInstalar(getContext())) {
+                getContext().startActivity(Actualizador.permiso(getContext()));
+                JSObject r = new JSObject();
+                r.put("permiso", false);
+                call.resolve(r);
+                return;
+            }
+            long tamano = call.getLong("tamano", 0L);
+            Actualizador.alAcabar = (ok, error) -> {
+                JSObject e = new JSObject();
+                e.put("estado", ok ? "hecho" : error == null ? "cancelado" : "error");
+                if (error != null) e.put("error", error);
+                notifyListeners("actualizacion", e);
+            };
+            JSObject r = new JSObject();
+            r.put("permiso", true);
+            call.resolve(r);
+            new Thread(() -> {
+                try {
+                    Actualizador.instalar(getContext(), tamano, hecho -> {
+                        JSObject e = new JSObject();
+                        e.put("estado", "descargando");
+                        e.put("progreso", hecho);
+                        notifyListeners("actualizacion", e);
+                    });
+                    JSObject e = new JSObject();
+                    e.put("estado", "instalando");
+                    notifyListeners("actualizacion", e);
+                } catch (Exception ex) {
+                    JSObject e = new JSObject();
+                    e.put("estado", "error");
+                    e.put("error", "No se pudo descargar la actualización (" + ex.getMessage() + ")");
+                    notifyListeners("actualizacion", e);
+                }
+            }).start();
+        }
+
         /** La ficha de la app en los ajustes de Android (MIUI: inicio automático y batería). */
         @PluginMethod
         public void abrirAjustes(PluginCall call) {

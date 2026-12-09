@@ -35,6 +35,14 @@
         <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/anyone_acento" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="mensajes" />
 
+        <!-- El actualizador: la respuesta del instalador de Android (confirmar, hecho o fallo) -->
+        <receiver android:name=".Actualizador$Receptor" android:exported="false" />
+        <receiver android:name=".Actualizador$Actualizada" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -50,4 +58,6 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- El actualizador le pasa el APK nuevo al instalador de Android (pide confirmación) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>

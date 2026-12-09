@@ -13,6 +13,13 @@ con avisos que llegan aunque la app esté cerrada y que confirman su entrega al 
   `POST api/push/recibido {id}`, que rellena `entregas.recibido`. Con mensajes *notification*, Android los pintaría
   sin ejecutar nada de la app y no habría forma de saberlo. Al tocar el aviso se abre esa partida.
 - **Firebase**: el proyecto `kobanet-correo`, el mismo de K-Mail, donde la app es otra app Android.
+- **Se actualiza sola** (como K-Radar): al abrirse mira `/app/version.json`. Si hay una versión con `code` mayor,
+  la lista lo avisa y en Ajustes → App está «Actualizar». `Actualizador.java` descarga el APK con progreso y se lo pasa
+  al instalador de Android (sesión de `PackageInstaller`). La primera vez Android pide permiso para instalar apps; al
+  volver de esa pantalla, sigue sola. Después Android cierra la app y un aviso discreto («Anyone actualizada a X ·
+  toca para abrirla», canal «La app») la vuelve a abrir. Android solo acepta la misma firma y un `versionCode` mayor.
+- **Ajustes** (botón del engranaje, `#/ajustes`): idioma, avisos, app (versión, actualizar, ajustes de Android para
+  MIUI) y cuenta. Es la web, así que en el navegador sale igual, pero sin la sección «App».
 
 ## Lo que no está en git
 
@@ -32,9 +39,10 @@ powershell -ExecutionPolicy Bypass -File app\compilar.ps1              # deja ap
 powershell -ExecutionPolicy Bypass -File app\compilar.ps1 -Publicar    # y lo sube a https://anyone.kobayashi82.net/app/
 ```
 
-Para sacar una versión nueva, sube `versionCode` y `versionName` en `android/app/build.gradle`, y `version` en
-`package.json`. El APK y su `version.json` quedan en `/var/lib/anyone/app` y los sirve el propio servidor de Anyone
-(`/app/`).
+Para sacar una versión nueva basta con subir `version` en `package.json`. `build.gradle` saca de ahí `versionName`
+y `versionCode` (mayor·10000 + menor·100 + parche). El APK y su `version.json` (con `code` y `sha256`) quedan en
+`/var/lib/anyone/app` y los sirve el propio servidor de Anyone (`/app/`, `/app/version.json`). Las apps instaladas
+se actualizan desde ahí.
 
 ## Instalar en el móvil
 
@@ -47,6 +55,9 @@ Para sacar una versión nueva, sube `versionCode` y `versionName` en `android/ap
    botón «Ajustes» de los avisos abre esa ficha.
 
 ## Probar contra un servidor local
+
+Para probar el actualizador: compila dos versiones de depuración (misma firma de depuración), instala la menor y
+deja la mayor en la carpeta `ANYONE_APP` del servidor local con su `version.json`.
 
 Cambia a mano `server.url` en `capacitor.config.json` a `http://10.0.2.2:4041/` y añade `"cleartext": true`.
 Cambia también `servidor` en `android/app/src/main/res/values/strings.xml`. Luego `npx cap sync android` y

@@ -218,6 +218,7 @@ def test_app_android(tmp_path, monkeypatch):
         assert r.status == 302 and r.headers["Location"] == "app/"
         html = await (await c.get("/app/")).text()
         assert "1.0.0" in html and "2.5 MB" in html
+        assert (await (await c.get("/app/version.json")).json())["version"] == "1.0.0"
         r = await c.get("/app/Anyone.apk")
         assert r.status == 200 and await r.read() == b"PK apk"
     _con_cliente(tmp_path, prueba)

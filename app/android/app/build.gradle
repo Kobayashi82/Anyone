@@ -13,15 +13,19 @@ def firma = new Properties()
 def firmaArchivo = rootProject.file('keystore.properties')
 if (firmaArchivo.exists()) firmaArchivo.withInputStream { firma.load(it) }
 
+def version_app = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version
+def version_partes = version_app.tokenize('.')*.toInteger()
+
 android {
     namespace = "net.kobayashi82.anyone"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "net.kobayashi82.anyone"
         minSdkVersion rootProject.ext.minSdkVersion
-        // -- Versión nueva: sube las dos y «version» en app/package.json
-        versionCode 1
-        versionName "1.0.0"
+        // -- La versión sale de «version» en app/package.json (la única que hay que subir). versionCode =
+        // -- mayor·10000 + menor·100 + parche: el actualizador solo instala una mayor.
+        versionCode version_partes[0] * 10000 + version_partes[1] * 100 + version_partes[2]
+        versionName version_app
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

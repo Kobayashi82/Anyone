@@ -40,11 +40,20 @@ const EN = {
   'ayer': 'yesterday', 'Tú': 'You', 'No se pudo enviar': "Couldn't send", 'Error': 'Error',
   'Activa los avisos para enterarte cuando te escriba.': 'Turn on notifications to know when they text you.',
   'Activar avisos': 'Turn on notifications', 'Avisos activados en este dispositivo.': 'Notifications on for this device.',
-  'Desactivar': 'Turn off', 'Probar': 'Test', 'Ajustes': 'Settings',
+  'Desactivar': 'Turn off', 'Probar': 'Test', 'Ajustes': 'Settings', 'Idioma': 'Language', 'Avisos': 'Notifications',
+  'App': 'App', 'Has entrado como': 'Signed in as', 'Ajustes de Android': 'Android settings',
+  'Cambia la página, las conversaciones (también lo ya hablado) y los avisos.':
+    'Changes the page, the conversations (including what was already said) and the notifications.',
+  'Si los avisos no llegan con la app cerrada (Xiaomi): inicio automático activado y batería sin restricciones.':
+    "If notifications don't arrive with the app closed (Xiaomi): turn on autostart and set battery to no restrictions.",
+  'Hay una versión nueva de la app': 'There is a new version of the app', 'Actualizar': 'Update', 'Versión': 'Version',
+  'Hay una versión nueva': 'There is a new version', 'Es la última.': "It's the latest.",
+  'Buscar actualizaciones': 'Check for updates', 'Descargando la versión': 'Downloading version',
+  'Android te pedirá confirmar la instalación.': 'Android will ask you to confirm the installation.',
+  'Permite que Anyone instale apps (la pantalla que se ha abierto) y vuelve a pulsar «Actualizar».':
+    'Allow Anyone to install apps (on the screen that just opened) and tap «Update» again.',
   'Avisos activados en este móvil.': 'Notifications on for this phone.',
   'Las notificaciones de Anyone están desactivadas en Android.': "Anyone's notifications are turned off in Android.",
-  'Si no llegan con la app cerrada (Xiaomi): «Ajustes» → inicio automático y batería sin restricciones.':
-    "If they don't arrive with the app closed (Xiaomi): «Settings» → autostart and battery with no restrictions.",
   'Los avisos están bloqueados para esta página: actívalos en los ajustes del navegador.':
     'Notifications are blocked for this page: allow them in the browser settings.',
   'Para recibir avisos, abre Anyone en su propia pestaña.': 'To get notifications, open Anyone in its own tab.',
@@ -82,8 +91,8 @@ const EN = {
   'Al menos 8 caracteres.': 'At least 8 characters.', 'Crear la cuenta': 'Create the account',
   'Esta invitación no existe, ya se usó o ha caducado. Pide otra.': "This invitation doesn't exist, was already used or has expired. Ask for another one.",
   'Te invita': 'Invited by',
-  'Ponte una contraseña: pronto Anyone dejará de pasar por Authelia y entrarás con tu usuario y esta contraseña.':
-    "Set a password: Anyone will soon stop going through Authelia and you'll sign in with your username and this password.",
+  'Ponte una contraseña: sin ella no podrás volver a entrar.':
+    "Set a password: without it you won't be able to sign in again.",
   'La actual': 'Current one', 'La nueva': 'New one', 'Guardar': 'Save', 'Guardada.': 'Saved.', 'Guardado.': 'Saved.',
   'Tu nombre de usuario (al entrar da igual mayúsculas o minúsculas)': 'Your username (case does not matter when signing in)',
   'Invitaciones': 'Invitations', 'Cada enlace sirve para crear una cuenta, una sola vez, durante 7 días.':
@@ -186,7 +195,7 @@ const textoMensaje = (m) => (m.autor === 'sistema' ? t(SISTEMA[m.texto] || m.tex
 async function vistaLista() {
   mostrar('lista')
   partidaAbierta = null
-  avisos()
+  avisoLista()
   let lista = []
   try { lista = await api('partidas') } catch (e) { console.error(e) }
   // Mientras llegaba la respuesta se pasó a otra vista (sin sesión: a «entrar»): ni pintar ni volver a programarse,
@@ -559,30 +568,32 @@ function claveBytes(b64) {
 const nativa = !!window.Capacitor?.isNativePlatform?.() && !COMPARTIDA
 const nativo = (metodo, datos = {}) => window.Capacitor.nativePromise('Anyone', metodo, datos)
 
+// Pinta la caja de avisos de Ajustes y dice cómo están: 'on', 'off' o null (aquí no se pueden activar)
 async function avisosApp() {
   const texto = $('#avisos-texto')
   const boton = $('#avisos-boton')
-  const ajustes = $('#avisos-ajustes')
+  const probar = $('#avisos-probar')
   $('#avisos').hidden = false
   boton.hidden = false
-  ajustes.hidden = false
-  ajustes.onclick = () => nativo('abrirAjustes')
+  probar.hidden = true
   const e = await nativo('estado').catch(() => ({}))
   if (e.permiso === 'denied') {
     texto.textContent = t('Las notificaciones de Anyone están desactivadas en Android.')
-    boton.hidden = true
-  } else if (e.activados && e.permiso === 'granted') {
-    texto.textContent = t('Avisos activados en este móvil.') + ' ' +
-      t('Si no llegan con la app cerrada (Xiaomi): «Ajustes» → inicio automático y batería sin restricciones.')
+    boton.textContent = t('Ajustes de Android')
+    boton.onclick = () => nativo('abrirAjustes')
+    return 'off'
+  }
+  if (e.activados && e.permiso === 'granted') {
+    texto.textContent = t('Avisos activados en este móvil.')
     boton.textContent = t('Desactivar')
     boton.onclick = desactivarAvisos
-    $('#avisos-probar').hidden = false
-  } else {
-    texto.textContent = t('Activa los avisos para enterarte cuando te escriba.')
-    boton.textContent = t('Activar avisos')
-    boton.onclick = activarAvisos
-    ajustes.hidden = true
+    probar.hidden = false
+    return 'on'
   }
+  texto.textContent = t('Activa los avisos para enterarte cuando te escriba.')
+  boton.textContent = t('Activar avisos')
+  boton.onclick = activarAvisos
+  return 'off'
 }
 
 // Pide (si hace falta) el permiso y el token, y lo manda al VPS. También al abrir la app: el token puede cambiar
@@ -606,21 +617,21 @@ async function avisos() {
     boton.textContent = t('Abrir')
     boton.onclick = () => window.open(location.href, '_blank')
     caja.hidden = false
-    return
+    return null
   }
   if (!hayPush) {
     const ios = /iPhone|iPad/.test(navigator.userAgent)
     caja.hidden = !ios
     texto.textContent = t('En iPhone, los avisos solo funcionan con la página añadida a la pantalla de inicio.')
     boton.hidden = true
-    return
+    return null
   }
   boton.hidden = false
   caja.hidden = false
   if (Notification.permission === 'denied') {
     texto.textContent = t('Los avisos están bloqueados para esta página: actívalos en los ajustes del navegador.')
     boton.hidden = true
-    return
+    return 'off'
   }
   registro = registro || await navigator.serviceWorker.register('sw.js').catch(() => null)
   const sus = registro && await registro.pushManager.getSubscription()
@@ -629,11 +640,107 @@ async function avisos() {
     boton.textContent = t('Desactivar')
     boton.onclick = desactivarAvisos
     probar.hidden = false
-  } else {
-    texto.textContent = t('Activa los avisos para enterarte cuando te escriba.')
-    boton.textContent = t('Activar avisos')
-    boton.onclick = activarAvisos
+    return 'on'
   }
+  texto.textContent = t('Activa los avisos para enterarte cuando te escriba.')
+  boton.textContent = t('Activar avisos')
+  boton.onclick = activarAvisos
+  return 'off'
+}
+
+// --- arriba de la lista: versión nueva de la app, o avisos apagados -----------------------------------------------
+
+async function avisoLista() {
+  const caja = $('#aviso-lista')
+  const texto = $('#aviso-lista-texto')
+  const boton = $('#aviso-lista-boton')
+  if (version?.hay) {
+    texto.textContent = `${t('Hay una versión nueva de la app')} (${version.version}).`
+    boton.textContent = t('Actualizar')
+    boton.onclick = () => { location.hash = '#/ajustes'; actualizarApp() }
+    caja.hidden = false
+    return
+  }
+  const estado = await avisos()
+  if (vistaActual !== 'lista') return
+  caja.hidden = estado !== 'off'
+  texto.textContent = t('Activa los avisos para enterarte cuando te escriba.')
+  boton.textContent = t('Activar avisos')
+  // Pedir permiso necesita el toque: se hace desde este mismo botón
+  boton.onclick = async () => { await activarAvisos(); avisoLista() }
+}
+
+// --- la app: versión y actualizaciones (Actualizador.java) ---------------------------------------------------------
+
+let version = null          // {actual, version, hay, tamano} de la última consulta
+let actualizando = null     // {estado, progreso, error} mientras se descarga e instala
+
+async function buscarVersion() {
+  if (!nativa) return
+  try { version = await nativo('buscarActualizacion') } catch (err) { console.warn(err) }
+  pintarApp()
+}
+
+function pintarApp() {
+  if (!nativa) return
+  const texto = $('#app-texto')
+  const boton = $('#app-boton')
+  const barra = $('#app-progreso')
+  const actual = version?.actual ? `${t('Versión')} ${version.actual}.` : ''
+  barra.hidden = true
+  boton.hidden = false
+  const a = actualizando
+  if (a?.estado === 'descargando') {
+    texto.textContent = `${t('Descargando la versión')} ${version?.version || ''}…`
+    barra.hidden = false
+    barra.value = a.progreso || 0
+    boton.hidden = true
+  } else if (a?.estado === 'instalando') {
+    texto.textContent = t('Android te pedirá confirmar la instalación.')
+    boton.hidden = true
+  } else if (a?.estado === 'permiso') {
+    texto.textContent = t('Permite que Anyone instale apps (la pantalla que se ha abierto) y vuelve a pulsar «Actualizar».')
+    boton.textContent = t('Actualizar')
+    boton.onclick = actualizarApp
+  } else if (version?.hay) {
+    texto.textContent = `${actual} ${t('Hay una versión nueva')}: ${version.version}.` +
+      (a?.estado === 'error' ? ' ' + a.error : '')
+    boton.textContent = t('Actualizar')
+    boton.onclick = actualizarApp
+  } else {
+    texto.textContent = `${actual} ${version ? t('Es la última.') : ''}`.trim()
+    boton.textContent = t('Buscar actualizaciones')
+    boton.onclick = async () => { boton.disabled = true; await buscarVersion(); boton.disabled = false }
+  }
+}
+
+async function actualizarApp() {
+  if (!version?.hay) await buscarVersion()
+  if (!version?.hay) return
+  actualizando = { estado: 'descargando', progreso: 0 }
+  pintarApp()
+  try {
+    const r = await nativo('actualizar', { tamano: version.tamano || 0 })
+    if (!r.permiso) actualizando = { estado: 'permiso' }
+  } catch (err) {
+    actualizando = { estado: 'error', error: err.message }
+  }
+  pintarApp()
+}
+
+if (nativa) {
+  window.Capacitor.addListener('Anyone', 'actualizacion', (d) => {
+    // hecho: Android ya ha cambiado la app (normalmente cierra esta); cancelado: se dijo que no
+    actualizando = d.estado === 'hecho' || d.estado === 'cancelado' ? null : d
+    pintarApp()
+  })
+  $('#app-android').onclick = () => nativo('abrirAjustes')
+  // Al volver de dar el permiso de instalar apps, o tras un rato fuera: mirar otra vez
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return
+    if (actualizando?.estado === 'permiso') actualizarApp()
+    else if (!actualizando) buscarVersion()
+  })
 }
 
 async function activarAvisos() {
@@ -695,6 +802,7 @@ async function cargarYo() {
   $('#cuenta').classList.toggle('pendiente', !yo.tiene_clave)
   // En la app, con los avisos ya activados: el token de ahora, con esta cuenta
   if (nativa) nativo('estado').then((e) => { if (e.activados && e.permiso === 'granted') return activarApp() }).catch(() => {})
+  if (nativa && !version) buscarVersion().then(() => { if (vistaActual === 'lista') avisoLista() })
   if (vistaActual === 'lista') $('#cuenta').hidden = false
 }
 
@@ -780,6 +888,12 @@ async function vistaCuenta() {
   await cargarYo()
   if (!yo) return
   $('#cuenta-nombre').textContent = yo.nombre
+  document.querySelectorAll('#ajuste-idioma [data-idioma]').forEach((b) => {
+    b.classList.toggle('activo', b.dataset.idioma === idioma)
+  })
+  avisos()
+  $('#ajustes-app').hidden = !nativa
+  if (nativa) { pintarApp(); if (!actualizando) buscarVersion() }
   $('#form-nombre').nombre.value = yo.nombre
   mostrarError('#error-nombre', null)
   $('#cuenta-sin-clave').hidden = yo.tiene_clave
@@ -859,7 +973,7 @@ $('#salir').onclick = async () => {
   sessionStorage.removeItem('anyone-volver')
   location.hash = '#/entrar'
 }
-$('#cuenta').onclick = () => { location.hash = '#/cuenta' }
+$('#cuenta').onclick = () => { location.hash = '#/ajustes' }
 
 // --- menú y navegación -------------------------------------------------------------------------------------------
 
@@ -925,14 +1039,18 @@ $('#atras').onclick = () => {
   location.hash = vistaActual === 'historia' ? '#/p/' + $('#vista-historia').dataset.id : '#/'
 }
 $('#nueva').onclick = () => { location.hash = '#/nueva' }
-$('#idioma').onclick = () => {
-  idioma = idioma === 'es' ? 'en' : 'es'
+function cambiarIdioma(nuevo) {
+  idioma = nuevo
   localStorage.setItem('anyone-idioma', idioma)
   if (!COMPARTIDA) api('yo/idioma', { method: 'POST', body: { idioma_ui: idioma } }).catch(() => {})
   aplicarTextos()
   if (!COMPARTIDA) pc()
   ruta()
 }
+$('#idioma').onclick = () => cambiarIdioma(idioma === 'es' ? 'en' : 'es')
+document.querySelectorAll('#ajuste-idioma [data-idioma]').forEach((b) => {
+  b.onclick = () => { if (b.dataset.idioma !== idioma) cambiarIdioma(b.dataset.idioma) }
+})
 
 function ruta() {
   const h = location.hash
@@ -948,7 +1066,7 @@ function ruta() {
   if (h === '#/entrar') return vistaEntrar()
   const mi = h.match(/^#\/invitacion\/([\w-]+)$/)
   if (mi) return vistaRegistro(mi[1])
-  if (h === '#/cuenta') return vistaCuenta()
+  if (h === '#/ajustes' || h === '#/cuenta') return vistaCuenta()
   if (h === '#/nueva') return vistaNueva()
   vistaLista()
 }

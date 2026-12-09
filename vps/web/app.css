@@ -157,6 +157,12 @@ textarea:focus, input:focus { outline: none; border-color: var(--acento); }
 .error { color: var(--mal); margin: 0; }
 #vista-entrar, #vista-registro { max-width: 420px; }
 #vista-cuenta h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); margin: 26px 0 8px; }
+#vista-cuenta h3 { font-size: 15px; margin: 4px 0 0; }
+#vista-cuenta .avisos { margin-bottom: 8px; }
+.segmento { display: flex; gap: 8px; margin-bottom: 6px; }
+.segmento .boton { flex: 1; }
+.segmento .boton.activo { border-color: var(--acento); color: var(--acento); }
+#app-progreso { width: 100%; height: 6px; margin: 0 0 10px; accent-color: var(--acento); }
 #vista-cuenta > .acciones { margin-top: 30px; justify-content: flex-start; }
 .aviso-cuenta { background: var(--panel2); border: 1px solid var(--acento); border-radius: 11px; padding: 10px 12px; }
 .lista-simple { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }

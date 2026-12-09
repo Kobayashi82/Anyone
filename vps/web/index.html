@@ -21,8 +21,8 @@
   <div class="herramientas">
     <button class="idioma" id="idioma" title="Idioma / Language">EN</button>
     <button class="menu" id="menu" hidden aria-label="Más">⋯</button>
-    <button class="cuenta" id="cuenta" hidden aria-label="Tu cuenta" title="Tu cuenta">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+    <button class="cuenta" id="cuenta" hidden aria-label="Ajustes" title="Ajustes">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
     </button>
   </div>
 </header>
@@ -34,11 +34,10 @@
       <h1 data-t="Tus partidas">Tus partidas</h1>
       <button class="boton primario" id="nueva" data-t="Nueva partida">Nueva partida</button>
     </div>
-    <div class="avisos" id="avisos" hidden>
-      <span id="avisos-texto"></span>
-      <button class="boton pequeño" id="avisos-boton"></button>
-      <button class="boton pequeño" id="avisos-probar" hidden data-t="Probar">Probar</button>
-      <button class="boton pequeño" id="avisos-ajustes" hidden data-t="Ajustes">Ajustes</button>
+    <!-- Lo que conviene saber al entrar: hay versión nueva de la app, o los avisos están apagados (→ Ajustes) -->
+    <div class="avisos" id="aviso-lista" hidden>
+      <span id="aviso-lista-texto"></span>
+      <button class="boton pequeño" id="aviso-lista-boton"></button>
     </div>
     <div id="lista" class="lista"></div>
     <p class="vacio" id="lista-vacia" hidden data-t="Aún no tienes partidas. Alguien está esperando a que contestes.">Aún no tienes partidas. Alguien está esperando a que contestes.</p>
@@ -150,11 +149,41 @@
 
   <!-- Tu cuenta -->
   <section id="vista-cuenta" class="vista" hidden>
-    <h1 id="cuenta-nombre"></h1>
+    <h1 data-t="Ajustes">Ajustes</h1>
+
+    <h2 data-t="Idioma">Idioma</h2>
+    <div class="segmento" id="ajuste-idioma">
+      <button class="boton" data-idioma="es">Español</button>
+      <button class="boton" data-idioma="en">English</button>
+    </div>
+    <p class="nota" data-t="Cambia la página, las conversaciones (también lo ya hablado) y los avisos.">Cambia la página, las conversaciones (también lo ya hablado) y los avisos.</p>
+
+    <h2 data-t="Avisos">Avisos</h2>
+    <div class="avisos" id="avisos" hidden>
+      <span id="avisos-texto"></span>
+      <button class="boton pequeño" id="avisos-boton"></button>
+      <button class="boton pequeño" id="avisos-probar" hidden data-t="Probar">Probar</button>
+    </div>
+
+    <div id="ajustes-app" hidden>
+      <h2 data-t="App">App</h2>
+      <div class="avisos">
+        <span id="app-texto"></span>
+        <button class="boton pequeño" id="app-boton" hidden></button>
+      </div>
+      <progress id="app-progreso" max="1" value="0" hidden></progress>
+      <div class="avisos">
+        <span data-t="Si los avisos no llegan con la app cerrada (Xiaomi): inicio automático activado y batería sin restricciones.">Si los avisos no llegan con la app cerrada (Xiaomi): inicio automático activado y batería sin restricciones.</span>
+        <button class="boton pequeño" id="app-android" data-t="Ajustes de Android">Ajustes de Android</button>
+      </div>
+    </div>
+
+    <h2 data-t="Tu cuenta">Tu cuenta</h2>
+    <p class="nota"><span data-t="Has entrado como">Has entrado como</span> <strong id="cuenta-nombre"></strong></p>
     <p class="nota" id="cuenta-limite" hidden></p>
-    <p class="aviso-cuenta" id="cuenta-sin-clave" hidden data-t="Ponte una contraseña: pronto Anyone dejará de pasar por Authelia y entrarás con tu usuario y esta contraseña.">Ponte una contraseña: pronto Anyone dejará de pasar por Authelia y entrarás con tu usuario y esta contraseña.</p>
+    <p class="aviso-cuenta" id="cuenta-sin-clave" hidden data-t="Ponte una contraseña: sin ella no podrás volver a entrar.">Ponte una contraseña: sin ella no podrás volver a entrar.</p>
     <form id="form-nombre" class="form">
-      <h2 data-t="Usuario">Usuario</h2>
+      <h3 data-t="Usuario">Usuario</h3>
       <label class="campo"><span data-t="Tu nombre de usuario (al entrar da igual mayúsculas o minúsculas)">Tu nombre de usuario (al entrar da igual mayúsculas o minúsculas)</span>
         <input name="nombre" autocomplete="username" autocapitalize="none" minlength="3" maxlength="24"
                pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,23}" required></label>
@@ -162,7 +191,7 @@
       <div class="acciones"><button type="submit" class="boton primario" data-t="Guardar">Guardar</button></div>
     </form>
     <form id="form-clave" class="form">
-      <h2 data-t="Contraseña">Contraseña</h2>
+      <h3 data-t="Contraseña">Contraseña</h3>
       <label class="campo" id="campo-actual"><span data-t="La actual">La actual</span>
         <input name="actual" type="password" autocomplete="current-password"></label>
       <label class="campo"><span data-t="La nueva">La nueva</span>

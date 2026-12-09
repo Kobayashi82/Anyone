@@ -2,4 +2,7 @@
 <resources>
     <string name="canal_avisos">Messages</string>
     <string name="canal_avisos_desc">A notification when someone writes to you</string>
+    <string name="canal_app">The app</string>
+    <string name="actualizada">Anyone updated to %1$s</string>
+    <string name="actualizada_abrir">Tap to open it</string>
 </resources>

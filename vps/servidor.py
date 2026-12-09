@@ -631,6 +631,14 @@ async def pagina_app(req):
     return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
+async def version_app(req):
+    """Lo que consulta el actualizador de la app: {version, code, size, sha256, date}."""
+    v = _carpeta_app() / "version.json"
+    if not v.is_file():
+        raise web.HTTPNotFound()
+    return web.FileResponse(v, headers={"Cache-Control": "no-cache", "Content-Type": "application/json"})
+
+
 async def descargar_app(req):
     apk = _carpeta_app() / "Anyone.apk"
     if not apk.is_file():
@@ -725,6 +733,7 @@ def crear_app(db: DB, llms: dict, prefijos: tuple[str, ...] = ("",), authelia: b
         app.router.add_get(p + "/app", a_la_app)
         app.router.add_get(p + "/app/", pagina_app)
         app.router.add_get(p + "/app/Anyone.apk", descargar_app)
+        app.router.add_get(p + "/app/version.json", version_app)
         app.router.add_post(p + "/api/partidas/{id}/mensajes", escribir)
         app.router.add_post(p + "/api/partidas/{id}/terminar", terminar)
         app.router.add_post(p + "/api/partidas/{id}/continuar", continuar)
