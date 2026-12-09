@@ -478,12 +478,12 @@ def terminar(db: DB, pid: int, ahora: float, fin: bool = False):
 
 
 def nada_pronto(db: DB, ahora: float, margen: float) -> bool:
-    """¿Nada que generar en un rato? Ningún personaje en el comunicador (el jugador puede escribir en cualquier
-    momento) y ningún evento en los próximos `margen` segundos. Entonces el PC puede soltar el modelo."""
-    if db.uno("SELECT 1 FROM eventos WHERE estado IN ('pendiente', 'haciendo') AND wake_at < ?", ahora + margen):
-        return False
-    return not any((json.loads(f["estado_mundo_json"] or "{}")).get("en_comunicador")
-                   for f in db.q("SELECT estado_mundo_json FROM partidas WHERE estado IN ('activa', 'creando')"))
+    """¿Nada que generar en un rato (ningún evento en los próximos `margen` segundos)? Entonces el PC puede soltar el
+    modelo. Un personaje que espera en el comunicador siempre tiene su «espera» a ESPERA segundos (< margen), así que
+    mientras el jugador pueda contestarle no se suelta; las partidas viejas que se quedaron en el comunicador sin
+    espera no lo bloquean."""
+    return db.uno("SELECT 1 FROM eventos WHERE estado IN ('pendiente', 'haciendo') AND wake_at < ?",
+                  ahora + margen) is None
 
 
 def responder_pendientes(db: DB, pid: int, ahora: float):
