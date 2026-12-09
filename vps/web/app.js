@@ -33,9 +33,6 @@ const EN = {
   'Se ha cortado la señal': 'The signal dropped',
   'La partida ha terminado.': 'The game has ended.',
   'No se pudo crear la historia. Prueba con otra partida.': "The story couldn't be created. Try another game.",
-  'PC disponible': 'PC available', 'PC apagado o sin conexión': 'PC off or unreachable',
-  'PC ocupado (juego o GPU en uso)': 'PC busy (game or GPU in use)', 'PC con errores': 'PC with errors',
-  'Estado del PC desconocido': 'PC status unknown',
   'La respuesta llegará cuando el PC esté libre.': 'The answer will arrive when the PC is free.',
   'nadie escuchaba': 'nobody was listening',
   'enviado': 'sent', 'recibido': 'delivered', 'leído': 'read',
@@ -139,16 +136,10 @@ function hora(ts) {
 
 // --- estado del PC ---------------------------------------------------------------------------------------------
 
-const PC_TEXTO = {
-  disponible: 'PC disponible', apagado: 'PC apagado o sin conexión', ocupado: 'PC ocupado (juego o GPU en uso)',
-  error: 'PC con errores', desconocido: 'Estado del PC desconocido',
-}
 let estadoPc = 'desconocido'
 function ponerPc(estado) {
+  // Ya no se enseña en la cabecera (lo pidió el usuario): solo decide el aviso «la respuesta llegará cuando…»
   estadoPc = estado
-  const el = $('#pc')
-  el.className = 'pc ' + estado
-  el.title = t(PC_TEXTO[estado] || estado)
 }
 async function pc() {
   try { ponerPc((await api('pc')).pc.estado) } catch { /* sin conexión: se reintenta */ }
@@ -889,9 +880,7 @@ function ruta() {
 addEventListener('hashchange', ruta)
 
 aplicarTextos()
-if (COMPARTIDA) {
-  $('#pc').hidden = true
-} else {
+if (!COMPARTIDA) {
   if (!/^#\/(entrar|invitacion\/)/.test(location.hash)) cargarYo()
   pc()
   setInterval(() => { if (partidaAbierta === null && yo) pc() }, 15000)
