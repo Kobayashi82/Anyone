@@ -80,7 +80,8 @@ const EN = {
   'Te invita': 'Invited by',
   'Ponte una contraseña: pronto Anyone dejará de pasar por Authelia y entrarás con tu usuario y esta contraseña.':
     "Set a password: Anyone will soon stop going through Authelia and you'll sign in with your username and this password.",
-  'La actual': 'Current one', 'La nueva': 'New one', 'Guardar': 'Save', 'Guardada.': 'Saved.',
+  'La actual': 'Current one', 'La nueva': 'New one', 'Guardar': 'Save', 'Guardada.': 'Saved.', 'Guardado.': 'Saved.',
+  'Tu nombre de usuario (al entrar da igual mayúsculas o minúsculas)': 'Your username (case does not matter when signing in)',
   'Invitaciones': 'Invitations', 'Cada enlace sirve para crear una cuenta, una sola vez, durante 7 días.':
     'Each link creates one account, once, within 7 days.',
   'Crear una invitación': 'Create an invitation', 'Personas': 'People', 'Cerrar sesión': 'Sign out',
@@ -719,6 +720,8 @@ async function vistaCuenta() {
   await cargarYo()
   if (!yo) return
   $('#cuenta-nombre').textContent = yo.nombre
+  $('#form-nombre').nombre.value = yo.nombre
+  mostrarError('#error-nombre', null)
   $('#cuenta-sin-clave').hidden = yo.tiene_clave
   $('#campo-actual').hidden = !yo.tiene_clave
   $('#cuenta-limite').hidden = !yo.limite
@@ -760,6 +763,18 @@ $('#invitar').onclick = async () => {
     alert(t('Error') + ': ' + err.message)
   }
   pintarAdmin()
+}
+
+$('#form-nombre').onsubmit = async (e) => {
+  e.preventDefault()
+  const f = e.target
+  try {
+    await api('yo/nombre', { method: 'POST', body: { nombre: f.nombre.value.trim() } })
+    alert(t('Guardado.'))
+    vistaCuenta()
+  } catch (err) {
+    mostrarError('#error-nombre', err)
+  }
 }
 
 $('#form-clave').onsubmit = async (e) => {

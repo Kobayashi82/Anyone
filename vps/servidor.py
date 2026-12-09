@@ -248,6 +248,15 @@ async def cambiar_clave(req):
     return web.json_response({"ok": True})
 
 
+async def cambiar_nombre(req):
+    u = usuario(req)
+    d = await _datos(req)
+    error = cuentas.cambiar_nombre(req.app["db"], u["id"], str(d.get("nombre", "")).strip())
+    if error:
+        raise web.HTTPBadRequest(text=error)
+    return web.json_response({"ok": True})
+
+
 async def ver_invitacion(req):
     """Pública: ¿vale este código? (la página de registro lo mira antes de pedir los datos)."""
     inv = cuentas.invitacion_valida(req.app["db"], req.match_info["codigo"])
@@ -606,6 +615,7 @@ def crear_app(db: DB, llms: dict, prefijos: tuple[str, ...] = ("",), authelia: b
         app.router.add_get(p + "/api/yo", yo)
         app.router.add_post(p + "/api/yo/idioma", idioma_ui)
         app.router.add_post(p + "/api/yo/clave", cambiar_clave)
+        app.router.add_post(p + "/api/yo/nombre", cambiar_nombre)
         app.router.add_post(p + "/api/entrar", entrar)
         app.router.add_post(p + "/api/salir", salir)
         app.router.add_get(p + "/api/invitacion/{codigo}", ver_invitacion)

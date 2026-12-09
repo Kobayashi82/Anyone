@@ -152,6 +152,14 @@
     <h1 id="cuenta-nombre"></h1>
     <p class="nota" id="cuenta-limite" hidden></p>
     <p class="aviso-cuenta" id="cuenta-sin-clave" hidden data-t="Ponte una contraseña: pronto Anyone dejará de pasar por Authelia y entrarás con tu usuario y esta contraseña.">Ponte una contraseña: pronto Anyone dejará de pasar por Authelia y entrarás con tu usuario y esta contraseña.</p>
+    <form id="form-nombre" class="form">
+      <h2 data-t="Usuario">Usuario</h2>
+      <label class="campo"><span data-t="Tu nombre de usuario (al entrar da igual mayúsculas o minúsculas)">Tu nombre de usuario (al entrar da igual mayúsculas o minúsculas)</span>
+        <input name="nombre" autocomplete="username" autocapitalize="none" minlength="3" maxlength="24"
+               pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,23}" required></label>
+      <p class="error" id="error-nombre" hidden></p>
+      <div class="acciones"><button type="submit" class="boton primario" data-t="Guardar">Guardar</button></div>
+    </form>
     <form id="form-clave" class="form">
       <h2 data-t="Contraseña">Contraseña</h2>
       <label class="campo" id="campo-actual"><span data-t="La actual">La actual</span>

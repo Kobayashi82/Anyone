@@ -91,6 +91,19 @@ def test_cambiar_clave_pide_la_actual(tmp_path):
     _con_cliente(tmp_path, prueba)
 
 
+def test_cambiar_nombre(tmp_path):
+    async def prueba(c, db):
+        _admin(db)
+        db.usuario("luis")
+        await c.post("/api/entrar", json={"nombre": "koba", "clave": "clave-de-koba"})
+        assert (await c.post("/api/yo/nombre", json={"nombre": "LUIS"})).status == 400  # de otro
+        assert (await c.post("/api/yo/nombre", json={"nombre": "a b"})).status == 400
+        assert (await c.post("/api/yo/nombre", json={"nombre": "Koba"})).status == 200  # solo mayúsculas
+        assert (await (await c.get("/api/yo")).json())["nombre"] == "Koba"
+        assert cuentas.entrar(db, "koba", "clave-de-koba")["nombre"] == "Koba"
+    _con_cliente(tmp_path, prueba)
+
+
 def test_invitacion_y_registro(tmp_path):
     async def prueba(c, db):
         _admin(db)

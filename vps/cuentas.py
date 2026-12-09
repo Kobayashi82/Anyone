@@ -107,6 +107,18 @@ def entrar(db: DB, nombre: str, clave: str):
     return u if comprobar_clave(clave, u["clave_hash"]) else None
 
 
+def cambiar_nombre(db: DB, usuario_id: int, nombre: str) -> str | None:
+    """None si se cambió; si no, por qué. Se puede cambiar solo mayúsculas/minúsculas del propio nombre."""
+    error = validar_nombre(nombre)
+    if error:
+        return error
+    with db.cerrojo:
+        if db.uno("SELECT 1 FROM usuarios WHERE nombre = ? COLLATE NOCASE AND id != ?", nombre, usuario_id):
+            return "nombre: ya está cogido"
+        db.x("UPDATE usuarios SET nombre = ? WHERE id = ?", nombre, usuario_id)
+    return None
+
+
 def poner_clave(db: DB, usuario_id: int, clave: str):
     db.x("UPDATE usuarios SET clave_hash = ? WHERE id = ?", hash_clave(clave), usuario_id)
 
