@@ -37,8 +37,11 @@ def jugador(llm, db: DB, pid: int, nombre: str, extra: str = "", ausente: bool =
     usuario = "Conversación:\n" + "\n".join(lineas)
     usuario += ("\n\nSe ha ido a hacer algo; escríbele algo corto (lo leerá al volver)." if ausente
                 else "\n\nEscribe tu siguiente mensaje." + extra)
-    r = llm([{"role": "system", "content": JUGADOR}, {"role": "user", "content": usuario}],
-            obj({"mensaje": texto(1, 300)}), pensar=False, nombre="jugador", max_tokens=300)
+    try:
+        r = llm([{"role": "system", "content": JUGADOR}, {"role": "user", "content": usuario}],
+                obj({"mensaje": texto(1, 300)}), pensar=False, nombre="jugador", max_tokens=300)
+    except Exception:  # noqa: BLE001 — un fallo suelto del modelo no tira la prueba
+        return "sigues ahí?"
     return (r.datos or {}).get("mensaje") or "…"
 
 

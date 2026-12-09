@@ -150,6 +150,36 @@ def _id(m: dict, prefijo: str, clave: str) -> str:
     return f"{prefijo}{cuenta[clave]}"
 
 
+# --- final por abandono --------------------------------------------------------------------------------------------
+
+def final_abandono(llm, partida: dict, veces: int, idioma: str = "en") -> dict | None:
+    """El jugador ha dejado de contestar: el personaje ha vuelto `veces` veces sin nada nuevo. El Director decide
+    cómo acaba sin él (le rescatan, se va por su cuenta, se despide porque se muere…), entre los finales que permite
+    la historia, sin mirar el reloj narrativo. Lo deja en estado["final"] (lo vive el evento «final»)."""
+    b, e, m = partida["biblia"], partida["estado"], partida["memoria"]
+    tipos = list(b.get("tipos_final") or ["final_abierto"])
+    if not b["brief"].get("puede_morir", True) and "muerte" in tipos:
+        tipos.remove("muerte")
+    tx = prompts.textos(idioma)
+    estado = {k: e[k] for k in ("hora_mundo", "ubicacion", "actividad", "salud", "heridas", "recursos", "inventario",
+                                "objetivo_tramo") if k in e}
+    usuario = prompts.t(
+        tx["final_abandono"], veces=veces, tipos=", ".join(tipos),
+        biblia=json.dumps({k: b.get(k) for k in ("premisa", "objetivo_final", "reglas_mundo", "lugares", "personaje",
+                                                 "papel_jugador")}, ensure_ascii=False, indent=1),
+        estado=json.dumps(estado, ensure_ascii=False), hechos=_lista(m["hechos"][-20:]),
+        resumen=m.get("resumen") or tx["sin_resumen"], conversacion=personaje.conversacion(partida, idioma, 30))
+    esquema = esquemas.obj({"tipo": {"type": "string", "enum": tipos}, "motivo": esquemas.texto(10, 600),
+                            "escena": esquemas.texto(20, 1200)})
+    r = idioma_mod.llamar(llm, [{"role": "system", "content": prompts.cargar(idioma, "director")},
+                                {"role": "user", "content": usuario}], esquema, idioma,
+                          tx["recordatorio_idioma_director"], pensar=True, nombre="final_abandono")
+    if not r.datos:
+        return None
+    e["final"] = dict(r.datos, dia=e.get("dia_partida", 1), abandono=True)
+    return e["final"]
+
+
 # --- resumen acumulado -----------------------------------------------------------------------------------------------
 
 def resumir(llm, partida: dict, nuevos: list[dict], idioma: str = "en") -> str | None:

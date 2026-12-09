@@ -153,3 +153,45 @@ def test_soltar_el_modelo_cuando_no_hay_nada(entorno):
     db.x("UPDATE eventos SET estado = 'cancelado' WHERE estado = 'pendiente' AND tipo != 'despertar'")
     asyncio.run(m._soltar_si_nada())
     assert sueltos == [1]
+
+
+def test_abandono_ausencias_mas_largas_y_final(entorno):
+    db, llm, llms = entorno
+    pid = _crear(db, llms)
+    llm.turnos.append(_se_va(40))
+    juego.mensaje_jugador(db, pid, "go", ahora=T0 + 30)
+    juego.atender(db, _siguiente(db, T0 + 33), llms, ahora=T0 + 33)
+    esperas = []
+    for vuelta in range(1, juego.ABANDONO_FINAL):
+        ev = db.pendiente(pid, "despertar")
+        esperas.append(ev["wake_at"])
+        llm.turnos.append(_se_va(40))  # vuelve, nadie le ha escrito, y se va otra vez
+        juego.atender(db, _siguiente(db, ev["wake_at"]), llms, ahora=ev["wake_at"])
+        assert db.partida(pid)["estado_mundo"]["vueltas_sin_respuesta"] == vuelta
+    # La segunda ausencia ya es de 3 h como poco (pidió 40 min)
+    ev = db.pendiente(pid, "despertar")
+    assert ev["wake_at"] - esperas[-1] >= 179 * 60
+    # A la tercera vuelta sin nada: el Director decide el final y el personaje lo vive
+    juego.atender(db, _siguiente(db, ev["wake_at"]), llms, ahora=ev["wake_at"])
+    assert any(x.nombre == "final_abandono" for x in llm.llamadas)
+    e = db.partida(pid)["estado_mundo"]
+    assert e["final"]["abandono"] and not db.pendiente(pid, "despertar")
+    fin = _siguiente(db, ev["wake_at"] + 1)
+    assert fin["tipo"] == "final"
+    llm.turnos.append({"mensajes": [{"texto": "a boat. finally.", "retraso_seg": 0}], "siguiente_despertar": None})
+    juego.atender(db, fin, llms, ahora=ev["wake_at"] + 1)
+    assert db.partida(pid)["estado"] == "terminada"
+
+
+def test_si_escribe_la_cuenta_vuelve_a_cero(entorno):
+    db, llm, llms = entorno
+    pid = _crear(db, llms)
+    llm.turnos.append(_se_va(40))
+    juego.mensaje_jugador(db, pid, "go", ahora=T0 + 30)
+    juego.atender(db, _siguiente(db, T0 + 33), llms, ahora=T0 + 33)
+    ev = db.pendiente(pid, "despertar")
+    juego.atender(db, _siguiente(db, ev["wake_at"]), llms, ahora=ev["wake_at"])  # vuelve sin nada: 1
+    assert db.partida(pid)["estado_mundo"]["vueltas_sin_respuesta"] == 1
+    juego.mensaje_jugador(db, pid, "sorry, here", ahora=ev["wake_at"] + 60)
+    juego.atender(db, _siguiente(db, ev["wake_at"] + 62), llms, ahora=ev["wake_at"] + 62)
+    assert db.partida(pid)["estado_mundo"]["vueltas_sin_respuesta"] == 0

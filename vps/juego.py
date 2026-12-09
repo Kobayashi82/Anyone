@@ -47,6 +47,10 @@ RECONEXION = 10 * 60       # tras cortarse la señal, cuándo se intenta volver 
 SESION_CERRAR = (7, 15 * 60)    # turnos en el comunicador, o segundos reales desde que volvió
 SESION_FORZAR = (9, 22 * 60)
 ESPERA = 4 * 60            # si nadie le contesta en tanto (segundos reales tras su último mensaje), se va
+# Abandono: cada vuelta sin nada nuevo del jugador cuenta. Las ausencias se alargan (minutos del mundo, como poco)
+# y a la vuelta número ABANDONO_FINAL el Director decide cómo acaba la historia sin él (director.final_abandono).
+AUSENCIA_SIN_RESPUESTA = (180, 480)
+ABANDONO_FINAL = 3
 SILENCIO_DEFECTO = {"desde": "23:00", "hasta": "08:00", "zona": "Europe/Madrid"}
 
 
@@ -291,7 +295,11 @@ def turno_personaje(db: DB, llm: Callable, partida: dict, suceso: str, ahora: fl
         if eleccion:
             riesgo = guia.riesgo_de(eleccion)
             payload["eleccion"] = {"que": eleccion["que"], "riesgo": riesgo, "resultado": dados.tirar(riesgo, rng)}
-        db.nuevo_evento(partida["id"], "despertar", t + segundos_reales(e, despertar["en_minutos"]), payload)
+        minutos = despertar["en_minutos"]
+        n = e.get("vueltas_sin_respuesta", 0)
+        if n:  # el jugador no ha contestado desde que volvió: tarda más en volver a mirar
+            minutos = max(minutos, AUSENCIA_SIN_RESPUESTA[min(n, len(AUSENCIA_SIN_RESPUESTA)) - 1])
+        db.nuevo_evento(partida["id"], "despertar", t + segundos_reales(e, minutos), payload)
     elif e.get("en_comunicador"):
         # Se queda: si nadie le contesta en un rato, se irá a hacer algo y volverá a mirar
         db.nuevo_evento(partida["id"], "espera", t + ESPERA, {"desde": t})
@@ -368,6 +376,7 @@ def atender(db: DB, evento, llms: dict[str, Callable], ahora: float | None = Non
         if not filas or not e.get("en_comunicador"):
             return  # ya contestó, o se fue: lo leerá al volver
         suceso = prompts.t(tx["jugador"], mensajes=_texto_jugador(filas))
+        e["vueltas_sin_respuesta"] = 0
         if e.get("por_resolver"):  # volvió sin PC (mensaje de respaldo): ahora sabe qué pasó mientras no estaba
             d = vuelta_guiada(llms["fondo"], partida, e.pop("por_resolver"), "?")
             if d:
@@ -386,6 +395,16 @@ def atender(db: DB, evento, llms: dict[str, Callable], ahora: float | None = Non
 
     elif tipo == "despertar":
         filas = db.no_leidos(pid)
+        if not payload.get("reconexion"):
+            e["vueltas_sin_respuesta"] = 0 if filas else e.get("vueltas_sin_respuesta", 0) + 1
+            if e["vueltas_sin_respuesta"] >= ABANDONO_FINAL and director.final_abandono(
+                    llms["fondo"], partida, e["vueltas_sin_respuesta"], partida["idioma"]):
+                # Nadie contesta desde hace mucho: la historia acaba sin el jugador (lo vive el evento «final»)
+                db.x("UPDATE eventos SET estado = 'cancelado' WHERE partida_id = ? AND estado = 'pendiente' "
+                     "AND tipo IN ('despertar', 'suceso', 'director', 'espera')", pid)
+                db.nuevo_evento(pid, "final", ahora)
+                guardar(db, partida)
+                return
         pend = (prompts.t(tx["vuelta_con_mensajes"], mensajes=_texto_jugador(filas)) if filas
                 else tx["vuelta_sin_mensajes"])
         if "salio_at" in payload:

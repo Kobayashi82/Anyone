@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Español a ciegas</title>
+<meta name="claude:search" content="Prueba a ciegas de dos maneras de escribir en español los mensajes de un personaje de un juego narrativo por mensajes. Cada momento muestra la conversación y dos respuestas, A y B, para elegir la que suena mejor; al final se revela cuál era cuál. Parece la pantalla de un comunicador con burbujas de chat.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: a careful listening test, quiet and legible
+   IDEA the screen of the field communicator the character texts from, one exchange per band
+   PICTURE the chat itself: earlier messages, then the two candidate replies side by side
+   COLOUR white ground, ink, olive field-gear for the character, signal orange for the choice
+   TYPE Barlow Condensed 600 + Atkinson Hyperlegible
+   LAYOUT one reading column; replies in two columns above 700px, stacked below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1210);--ink:light-dark(#121417,#e9ece6);--soft:light-dark(#5b6157,#a3aa9e);--olive:light-dark(#e9eddf,#232a1d);--olive-ink:light-dark(#3d4a2f,#c9d6b4);--mine:light-dark(#eef1f5,#1b2026);--line:light-dark(#dfe3da,#2b3128);--sig:#ff5a1f;--sig-soft:light-dark(#fff1ea,#3a1f14)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:84px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:600;letter-spacing:-.01em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,6vw,48px)}
+h2{font-size:22px}
+.top{position:sticky;top:0;z-index:2;background:var(--olive-ink);color:light-dark(#fff,#0f1210);padding:12px max(5vw,16px)}
+.top .in{max-width:760px;margin:auto;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.meter{flex:1 1 220px;height:10px;border-radius:5px;background:color-mix(in srgb,currentColor 25%,transparent);overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--sig);transition:width .3s}
+.cuenta{font-variant-numeric:tabular-nums;white-space:nowrap}
+.intro{max-width:760px;margin:auto;padding:28px max(5vw,16px) 8px}
+.intro p{color:var(--soft);margin:.6em 0 0}
+.estado{font-size:14px;color:var(--soft)}
+main{max-width:760px;margin:auto;padding:0 max(5vw,16px) 48px}
+.m{border-top:1px solid var(--line);padding:28px 0}
+.cab{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+.cab small{color:var(--soft);font-size:14px}
+.prem{font-size:14px;color:var(--soft);margin:0 0 12px}
+.chat{display:flex;flex-direction:column;gap:6px}
+.b{max-width:85%;padding:8px 12px;border-radius:14px;background:var(--olive);color:var(--ink);align-self:flex-start}
+.b.yo{align-self:flex-end;background:var(--mine)}
+.b .h{display:block;font-size:13px;color:var(--soft)}
+.suceso{font-size:14px;color:var(--soft);font-style:italic;margin:10px 0 0;white-space:pre-wrap}
+.par{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:16px}
+@media(max-width:700px){.par{grid-template-columns:minmax(0,1fr)}}
+.op{all:unset;box-sizing:border-box;display:block;cursor:pointer;border:2px solid var(--line);border-radius:14px;padding:12px;background:var(--bg)}
+.op:hover{border-color:var(--soft)}
+.op:focus-visible{outline:3px solid var(--sig);outline-offset:2px}
+.op[aria-pressed=true]{border-color:var(--sig);background:var(--sig-soft)}
+.op .l{font-family:"Barlow Condensed",sans-serif;font-size:20px;display:flex;justify-content:space-between;gap:8px;margin-bottom:6px}
+.op .q{font-size:13px;color:var(--soft);font-family:"Atkinson Hyperlegible",sans-serif;align-self:center}
+.op p{margin:0 0 6px;padding:8px 12px;border-radius:14px;background:var(--olive)}
+.igual{all:unset;box-sizing:border-box;cursor:pointer;margin-top:10px;min-height:44px;padding:10px 16px;border-radius:10px;border:2px solid var(--line);display:inline-flex;align-items:center}
+.igual[aria-pressed=true]{border-color:var(--sig);background:var(--sig-soft)}
+.igual:focus-visible{outline:3px solid var(--sig);outline-offset:2px}
+details{margin-top:10px;font-size:14px;color:var(--soft)}
+details p{margin:.3em 0}
+.fin{border-top:1px solid var(--line);padding:28px 0}
+.btn{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;padding:10px 20px;border-radius:10px;background:var(--sig);color:#fff;font-weight:700}
+.btn:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.res{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin-top:18px}
+.res div{border:1px solid var(--line);border-radius:12px;padding:12px}
+.res b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:40px;line-height:1}
+@media(prefers-reduced-motion:reduce){.meter i{transition:none}}
+</style>
+</head>
+<body>
+<header class="top"><div class="in"><strong>Español a ciegas</strong><div class="meter" aria-hidden="true"><i id="barra"></i></div><span class="cuenta" id="cuenta">0 de 0</span></div></header>
+<section class="intro">
+<h1>¿Cuál suena mejor en español?</h1>
+<p>En cada momento de la partida hay dos respuestas del personaje al mismo contexto. Una la ha escrito el modelo directamente en español; la otra, en inglés, traducida después. No se dice cuál es cuál. Elige la que suene más natural y más a una persona escribiendo; si no notas diferencia, «igual».</p>
+<p class="estado" id="estado">Cargando votos…</p>
+</section>
+<main id="lista"></main>
+<main><section class="fin">
+<h2>Cuando acabes</h2>
+<p>Revelar dice qué era cada respuesta y cuenta los votos. Puedes seguir cambiando votos después.</p>
+<button class="btn" id="revelar" type="button">Revelar</button>
+<div class="res" id="res" hidden></div>
+</section></main>
+<script>
+{
+const M = /*DATOS*/[];
+const CLAVE = "anyone-es-votos";
+let votos = {};
+let revelado = false;
+let db = null;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const $ = (id) => document.getElementById(id);
+
+try { votos = JSON.parse(localStorage.getItem(CLAVE) || "{}"); } catch { votos = {}; }
+
+const nombre = (v, m) => v === "=" ? "igual" : (v === m.directo ? "directo" : "traducido");
+const queEs = (k, m) => k === m.directo ? "Qwen4 directo en español" : "Inglés + Hy-MT2";
+
+function tarjeta(m, i) {
+  const antes = m.antes.map((x) => `<div class="b${x.yo ? " yo" : ""}"><span class="h">${esc(x.yo ? "Tú" : m.nombre.split(" ")[0])} · ${esc(x.h)}</span>${esc(x.t)}</div>`).join("");
+  const op = (k) => `<button type="button" class="op" data-id="${esc(m.id)}" data-v="${k}" aria-pressed="${votos[m.id]?.v === k}">
+      <span class="l">${k.toUpperCase()}${revelado ? `<span class="q">${esc(queEs(k, m))}</span>` : ""}</span>
+      ${m[k].map((t) => `<p>${esc(t)}</p>`).join("")}</button>`;
+  return `<section class="m" id="${esc(m.id)}">
+    <div class="cab"><h2>${esc(m.partida)}</h2><small>${i + 1} de ${M.length}</small></div>
+    ${i === 0 || M[i - 1].partida !== m.partida ? `<p class="prem">${esc(m.premisa)}</p>` : ""}
+    <div class="chat">${antes || `<div class="b yo"><span class="h">inicio</span>(primer mensaje de la partida)</div>`}</div>
+    ${m.suceso && !/^They wrote:/.test(m.suceso) ? `<p class="suceso">${esc(m.suceso)}</p>` : ""}
+    <div class="par">${op("a")}${op("b")}</div>
+    <button type="button" class="igual" data-id="${esc(m.id)}" data-v="=" aria-pressed="${votos[m.id]?.v === "="}">Igual</button>
+    ${revelado ? `<details><summary>Original en inglés</summary>${m.en.map((t) => `<p>${esc(t)}</p>`).join("")}</details>` : ""}
+  </section>`;
+}
+
+function pintar() {
+  $("lista").innerHTML = M.length ? M.map(tarjeta).join("") : "<p>Aún no hay momentos que comparar.</p>";
+  const n = M.filter((m) => votos[m.id]).length;
+  $("cuenta").textContent = `${n} de ${M.length}`;
+  $("barra").style.width = M.length ? `${100 * n / M.length}%` : "0";
+  if (revelado) resumen();
+}
+
+function resumen() {
+  const c = {directo: 0, traducido: 0, igual: 0};
+  for (const m of M) if (votos[m.id]) c[nombre(votos[m.id].v, m)]++;
+  $("res").hidden = false;
+  $("res").innerHTML = [["Qwen4 directo", c.directo], ["Inglés + Hy-MT2", c.traducido], ["Igual", c.igual]]
+    .map(([t, v]) => `<div><b>${v}</b>${esc(t)}</div>`).join("");
+}
+
+async function votar(id, v) {
+  votos[id] = {v, t: Date.now()};
+  try { localStorage.setItem(CLAVE, JSON.stringify(votos)); } catch {}
+  pintar();
+  if (db) {
+    try { await db.collection("votos").doc(id).set({v, t: votos[id].t}); $("estado").textContent = "Votos guardados."; }
+    catch { $("estado").textContent = "No se ha podido guardar el voto en la página; queda en este navegador."; }
+  }
+}
+
+$("lista").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-v]");
+  if (b) votar(b.dataset.id, b.dataset.v);
+});
+$("revelar").addEventListener("click", () => { revelado = true; pintar(); });
+
+pintar();
+const espera = setTimeout(() => { $("estado").textContent = "Los votos se guardan en este navegador."; }, 10000);
+(async () => {
+  try {
+    db = await window.claude?.use?.("db");
+  } catch { db = null; }
+  if (!db) { clearTimeout(espera); $("estado").textContent = "Los votos se guardan en este navegador."; return; }
+  db.collection("votos").onSnapshot((snap) => {
+    clearTimeout(espera);
+    for (const d of snap.docs) {
+      const x = d.data();
+      if (!votos[d.id] || (x.t || 0) >= (votos[d.id].t || 0)) votos[d.id] = {v: x.v, t: x.t};
+    }
+    $("estado").textContent = "Votos guardados en la página.";
+    pintar();
+  }, () => { clearTimeout(espera); $("estado").textContent = "Los votos se guardan en este navegador."; });
+})();
+}
+</script>
+</body>
+</html>

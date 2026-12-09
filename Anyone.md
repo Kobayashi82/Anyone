@@ -554,9 +554,14 @@ Las reglas que aplica el código están en `comun/reglas.py`; el Director (`comu
 2. Ajustes de ritmo.
 3. Integración en `install.sh` de KobaNet + guía, copia diaria de la base de datos.
 
+### Si el jugador deja de contestar (decidido el 9-dic)
+- Si nadie le contesta en 4 min desde su último mensaje, el personaje se va a hacer algo y vuelve luego (evento «espera»).
+- Cada vuelta sin nada nuevo del jugador cuenta. Las ausencias se alargan: como poco 3 h y luego 8 h.
+- A la tercera vuelta sin respuesta, el Director decide cómo acaba sin él, entre los finales que permite la historia: le rescatan, se va por su cuenta, se despide porque se muere (si la partida lo permite) o queda abierto. El personaje escribe sus últimos mensajes y la partida termina.
+- Si el jugador escribe, la cuenta vuelve a cero.
+
 ## Decisiones pendientes
 
 - Nombre definitivo (provisional: Anyone).
-- Qué hacer si el jugador no contesta durante días (¿el personaje insiste, actúa solo, se rinde?).
 - Contenido para otros usuarios: límites razonables dado que generan en tu GPU.
 - Si el filtro del modelo molesta demasiado: buscar o crear una versión abliterated (vigilando que no se vuelva complaciente).
