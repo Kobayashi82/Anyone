@@ -525,6 +525,11 @@ Las reglas que aplica el código están en `comun/reglas.py`; el Director (`comu
 4. Los plazos de los retos cuentan desde la entrega confirmada.
 
 ### Fase 7 — Multiusuario
+**Cuentas hechas (9-dic).** Decidido con el usuario: usuario y contraseña (no emparejamiento), 2 partidas en marcha por invitado.
+- `vps/cuentas.py`: contraseñas con scrypt; sesión en la cookie `anyone_sesion` (HttpOnly, un año) o en `Authorization: Bearer` (para la APK); en la base de datos solo la huella SHA-256 (`sesiones`). Freno: 5 fallos por IP y por nombre cada 15 min.
+- Invitaciones (`invitaciones`): las crea el administrador en «Tu cuenta» (botón de persona en la lista); enlace `…/#/invitacion/<código>`, un solo uso, 7 días. Quien lo abre elige usuario y contraseña.
+- `usuarios.admin`: el administrador no tiene límite de partidas y ve invitaciones y personas. Los usuarios de antes (entraban por Authelia) quedaron como administradores.
+- Transición: con `ANYONE_AUTHELIA=1` en /etc/anyone/anyone.conf, Anyone se fía de Remote-User (solo mientras Authelia va delante). Paso que falta: el usuario se pone contraseña → quitar Authelia del servicio en el hub (`auth: false` del servicio cb3db2ea) y quitar esa línea. Sin Authelia delante, Remote-User NO puede valer: cualquiera podría mandarlo.
 1. Invitaciones, límite de partidas activas por usuario.
 2. Cola justa (round robin) con prioridades.
 3. Límites de contenido para otros usuarios.
