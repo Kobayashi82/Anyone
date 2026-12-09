@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS retos (
 );
 """
 
-PRIORIDAD = {"respuesta": 1, "despertar": 2, "suceso": 2, "final": 2, "espera": 2, "director": 3, "biblia": 4, "resumen": 5}
+PRIORIDAD = {"respuesta": 1, "despertar": 2, "suceso": 2, "final": 2, "espera": 2, "director": 3, "biblia": 4, "resumen": 5, "traducir": 5}
 
 
 class DB:
@@ -123,7 +123,7 @@ class DB:
     def _migrar(self):
         """Columnas nuevas en bases de datos creadas antes (CREATE TABLE IF NOT EXISTS no las añade)."""
         nuevas = {"mensajes": {"recibido_at": "REAL", "leido_at": "REAL", "perdido": "INTEGER NOT NULL DEFAULT 0",
-                               "notificado": "INTEGER NOT NULL DEFAULT 0", "original": "TEXT"},
+                               "notificado": "INTEGER NOT NULL DEFAULT 0", "original": "TEXT", "texto_es": "TEXT"},
                   "eventos": {"fallo_desde": "REAL"}}
         for tabla, columnas in nuevas.items():
             hay = {f["name"] for f in self.con.execute(f"PRAGMA table_info({tabla})")}
@@ -132,6 +132,8 @@ class DB:
                     self.con.execute(f"ALTER TABLE {tabla} ADD COLUMN {col} {tipo}")
                     if (tabla, col) == ("mensajes", "notificado"):  # lo de antes no se avisa
                         self.con.execute("UPDATE mensajes SET notificado = 1")
+                    if (tabla, col) == ("mensajes", "texto_es"):  # «original» (9-dic) se usó una hora: texto = inglés
+                        self.con.execute("UPDATE mensajes SET texto_es = texto, texto = original WHERE original IS NOT NULL")
                     if (tabla, col) == ("mensajes", "leido_at"):
                         self.con.execute("UPDATE mensajes SET recibido_at = enviado_at, leido_at = enviado_at "
                                          "WHERE autor = 'jugador' AND leido_por_personaje = 1")
@@ -196,12 +198,12 @@ class DB:
     # --- mensajes ----------------------------------------------------------------------------------------------
 
     def mensaje(self, pid: int, autor: str, texto: str, enviado_at: float | None = None, *,
-                recibido_at: float | None = None, perdido: bool = False, original: str | None = None) -> int:
-        """texto: lo que lee el jugador; original: lo que escribió el personaje, si se tradujo (lo que ve el modelo)."""
+                recibido_at: float | None = None, perdido: bool = False, texto_es: str | None = None) -> int:
+        """texto: tal cual (lo del personaje, en inglés: lo que ve el modelo); texto_es: su traducción, si ya la hay."""
         ahora = time.time()
         return self.x("INSERT INTO mensajes (partida_id, autor, texto, creado_at, enviado_at, recibido_at, perdido, "
-                      "notificado, original) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", pid, autor, texto, ahora,
-                      enviado_at or ahora, recibido_at, int(perdido), int(autor == "jugador"), original)
+                      "notificado, texto_es) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", pid, autor, texto, ahora,
+                      enviado_at or ahora, recibido_at, int(perdido), int(autor == "jugador"), texto_es)
 
     def no_leidos(self, pid: int) -> list[sqlite3.Row]:
         """Lo que el jugador escribió y el personaje aún no ha leído (sin los perdidos: esos no le llegan nunca)."""

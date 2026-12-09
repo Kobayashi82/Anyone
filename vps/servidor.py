@@ -60,7 +60,7 @@ def partida_del_usuario(req: web.Request) -> dict:
 
 
 def _resumen(db: DB, p: dict, ahora: float) -> dict:
-    ultimo = db.uno("SELECT autor, texto, enviado_at FROM mensajes WHERE partida_id = ? AND enviado_at <= ? "
+    ultimo = db.uno("SELECT autor, texto, texto_es, enviado_at FROM mensajes WHERE partida_id = ? AND enviado_at <= ? "
                     "ORDER BY enviado_at DESC, id DESC LIMIT 1", p["id"], ahora)
     e = p["estado_mundo"] or {}
     return {
@@ -97,8 +97,8 @@ def estado_partida(db: DB, p: dict, ahora: float, tras: float = 0) -> dict:
     recientes = db.q("SELECT * FROM mensajes WHERE partida_id = ? AND autor = 'jugador' ORDER BY id DESC LIMIT ?",
                      p["id"], MARCAS_RECIENTES)
     r = _resumen(db, p, ahora)
-    r["mensajes"] = [{"id": f["id"], "autor": f["autor"], "texto": f["texto"], "enviado_at": f["enviado_at"],
-                      "marca": marca(f)} for f in filas]
+    r["mensajes"] = [{"id": f["id"], "autor": f["autor"], "texto": f["texto"], "texto_es": f["texto_es"],
+                      "enviado_at": f["enviado_at"], "marca": marca(f)} for f in filas]
     r["marcas"] = {str(f["id"]): marca(f) for f in recientes}
     r["proximo_en"] = round(proximo["t"] - ahora, 2) if proximo and proximo["t"] else None
     r["brief"] = p["brief"]
@@ -186,13 +186,9 @@ async def nueva_partida(req):
     velocidad = d.get("velocidad", 1)
     if velocidad not in juego.VELOCIDADES:
         raise web.HTTPBadRequest(text="velocidad")
-    idioma = d.get("idioma") or u["idioma_ui"] or "en"  # en qué idioma lee el jugador al personaje
-    if idioma not in ("es", "en"):
-        raise web.HTTPBadRequest(text="idioma")
     brief = {"texto": str(d.get("texto", "")).strip()[:BRIEF_TEXTO_MAX], "tono": tono,
              "puede_morir": bool(d.get("puede_morir", True)), "duracion_min_dias": minimo,
-             "duracion_max_dias": maximo, "velocidad": velocidad, "silencio": _silencio(d.get("silencio")),
-             "idioma": idioma}
+             "duracion_max_dias": maximo, "velocidad": velocidad, "silencio": _silencio(d.get("silencio"))}
     pid = req.app["db"].nueva_partida(u["id"], brief, idioma="en")
     req.app["motor"].despertar()
     return web.json_response({"id": pid})

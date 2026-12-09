@@ -536,9 +536,9 @@ Las reglas que aplica el código están en `comun/reglas.py`; el Director (`comu
 
 ### Fase 9 — Español y pulido
 **Traductor hecho (9-dic).**
-- Al crear la partida se elige el idioma del personaje (en el brief, `idioma`). La historia va en inglés por dentro.
-- `pc/traductor.py` (worker POST /traducir) traduce los mensajes del personaje y el de respaldo en el mismo turno.
-- `mensajes.texto` es lo que lee el jugador y `mensajes.original` lo que ve el modelo.
+- Todos los mensajes del personaje se guardan en los dos idiomas: `mensajes.texto` en inglés (lo que ve el modelo) y `mensajes.texto_es` en español. La web enseña el idioma elegido con su botón ES/EN, también lo ya hablado; los avisos del móvil, en el idioma del usuario.
+- `pc/traductor.py` (worker POST /traducir) traduce en el mismo turno, también el mensaje de respaldo. Si no se puede (PC apagado), el turno sigue en inglés y un evento «traducir» lo hace cuando haya PC. Así se tradujeron también las partidas de antes.
+- La historia va siempre en inglés por dentro. Lo que escribe el jugador no se traduce.
 - Confirmado a ciegas contra Qwen4 escribiendo directamente en español: 15 a 6 para la traducción (`pruebas/espanol.py`). Qwen4 directo solo ganó cuando su versión era más corta.
 - Falta traducir la biblia que se enseña al final.
 

@@ -215,7 +215,7 @@ class Motor:
     async def avisar(self):
         """Mensajes del personaje (o del sistema) que ya han llegado y nadie ha visto: Web Push, uno por partida."""
         ahora = time.time()
-        filas = self.db.q("SELECT m.id, m.partida_id, m.autor, m.texto FROM mensajes m WHERE m.notificado = 0 "
+        filas = self.db.q("SELECT m.id, m.partida_id, m.autor, m.texto, m.texto_es FROM mensajes m WHERE m.notificado = 0 "
                           "AND m.enviado_at <= ? ORDER BY m.enviado_at, m.id", ahora)
         if not filas:
             return
@@ -240,7 +240,7 @@ class Motor:
         nombre = ((p["biblia"] or {}).get("personaje") or {}).get("nombre", "") or "Anyone?"
         ultimo = msgs[-1]
         texto = (TEXTO_SISTEMA.get(ultimo["texto"], {}).get(idioma, ultimo["texto"]) if ultimo["autor"] == "sistema"
-                 else ultimo["texto"])
+                 else (ultimo["texto_es"] if idioma == "es" and ultimo["texto_es"] else ultimo["texto"]))
         datos = {"partida": pid, "titulo": nombre, "texto": texto, "n": len(msgs), "url": f"#/p/{pid}"}
         for s in self.db.q("SELECT * FROM suscripciones WHERE usuario_id = ?", p["usuario_id"]):
             try:
