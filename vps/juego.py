@@ -47,8 +47,7 @@ RECONEXION = 10 * 60       # tras cortarse la señal, cuándo se intenta volver 
 SESION_CERRAR = (7, 15 * 60)    # turnos en el comunicador, o segundos reales desde que volvió
 SESION_FORZAR = (9, 22 * 60)
 ESPERA = 4 * 60            # si nadie le contesta en tanto (segundos reales tras su último mensaje), se va
-# Lo que tarda en leer un mensaje del jugador estando en el comunicador: base + caracteres por segundo, con tope
-LECTURA_BASE, LECTURA_CPS, LECTURA_MAX = 1.5, 30, 8
+LEIDO_AL_LLEGAR = 1.0      # con el comunicador abierto, segundos hasta que un mensaje del jugador sale leído
 # Abandono: cada vuelta sin nada nuevo del jugador cuenta. Las ausencias se alargan (minutos del mundo, como poco)
 # y a la vuelta número ABANDONO_FINAL el Director decide cómo acaba la historia sin él (director.final_abandono).
 AUSENCIA_SIN_RESPUESTA = (180, 480)
@@ -761,20 +760,14 @@ def mensaje_jugador(db: DB, pid: int, texto: str, ahora: float | None = None) ->
     e = p["estado_mundo"] or {}
     activa = p["estado"] == "activa"
     llega = llega_ahora(e, mecanica(p["biblia"])) if activa else False
-    # En el comunicador lo ve al llegar: «leído» tras lo que tarda en leerlo (antes de ponerse a escribir), aunque
-    # luego conteste a varios juntos. Fuera, lo leerá al volver.
+    # Como en WhatsApp: «leído» es «lo ha abierto», no «ha terminado de leerlo». En el comunicador lo tiene
+    # abierto: leído al momento (LEIDO_AL_LLEGAR, para que se vea pasar de ✓✓ a azul). Fuera, al volver.
     mirando = activa and llega and e.get("en_comunicador")
-    ids, leido = [], ahora
-    for i, trozo in enumerate(partir(texto, limite_caracteres(p["biblia"]))):
-        leido = leido + tiempo_lectura(trozo) if mirando else None
-        ids.append(db.mensaje(pid, "jugador", trozo, enviado_at=ahora + i * 0.001,
-                              recibido_at=ahora if llega else None, perdido=llega is None, leido_at=leido))
+    leido = ahora + LEIDO_AL_LLEGAR if mirando else None
+    ids = [db.mensaje(pid, "jugador", trozo, enviado_at=ahora + i * 0.001, recibido_at=ahora if llega else None,
+                      perdido=llega is None, leido_at=leido)
+           for i, trozo in enumerate(partir(texto, limite_caracteres(p["biblia"])))]
     if activa and e.get("en_comunicador") and not db.pendiente(pid, "respuesta"):
         # 2 s: si manda varios seguidos, los lee juntos. (La página no enseña «escribiendo…» hasta que lo ha leído.)
         db.nuevo_evento(pid, "respuesta", ahora + 2)
     return ids
-
-
-def tiempo_lectura(texto: str) -> float:
-    """Segundos que tarda en leer un mensaje (para la marca de leído)."""
-    return min(LECTURA_MAX, LECTURA_BASE + len(texto) / LECTURA_CPS)

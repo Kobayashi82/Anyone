@@ -141,7 +141,7 @@ def test_marcas_segun_el_canal(entorno, mecanica, encendido, esperado):
     _canal(db, pid, mecanica=mecanica)
     juego.mensaje_jugador(db, pid, "here", ahora=T0 + 10)
     assert _marcas(db, pid, T0 + 10) == ["recibido"]  # en el comunicador: llega siempre
-    assert _marcas(db, pid, T0 + 10 + juego.tiempo_lectura("here")) == ["leido"]  # lo ve enseguida
+    assert _marcas(db, pid, T0 + 10 + juego.LEIDO_AL_LLEGAR) == ["leido"]  # lo tiene abierto
     juego.atender(db, _siguiente(db, T0 + 15), llms, ahora=T0 + 15)
     assert _marcas(db, pid) == ["leido"]
     _estado(db, pid, en_comunicador=False, dispositivo_encendido=encendido)
@@ -365,17 +365,17 @@ def test_lee_antes_de_escribir(entorno):
     db, llm, llms = entorno
     pid = _crear(db, llms)
     db.x("UPDATE mensajes SET enviado_at = ? WHERE partida_id = ?", T0, pid)
-    texto = "two messages, both seen"
+    # con el comunicador abierto, leído al llegar (como en WhatsApp), sea largo o corto
     juego.mensaje_jugador(db, pid, "first", ahora=T0 + 10)
-    juego.mensaje_jugador(db, pid, texto, ahora=T0 + 11)
-    leido = T0 + 11 + juego.tiempo_lectura(texto)
+    juego.mensaje_jugador(db, pid, "a much longer second one, seen at once", ahora=T0 + 10.5)
+    leido = T0 + 10.5 + juego.LEIDO_AL_LLEGAR
     db.x("UPDATE eventos SET estado = 'haciendo' WHERE tipo = 'respuesta'")  # se está generando
-    assert not escribiendo(db, pid, T0 + 11.5)  # aún lo está leyendo
-    assert escribiendo(db, pid, leido + 0.1)
-    d = estado_partida(db, db.partida(pid), T0 + 11.5)
-    assert abs(d["proximo_en"] - (T0 + 10 + juego.tiempo_lectura("first") - (T0 + 11.5))) < 0.01
+    assert not escribiendo(db, pid, T0 + 10.6)  # primero sale leído
+    assert escribiendo(db, pid, leido + 0.01)
+    d = estado_partida(db, db.partida(pid), T0 + 10.6)
+    assert abs(d["proximo_en"] - (T0 + 10 + juego.LEIDO_AL_LLEGAR - (T0 + 10.6))) < 0.01
     assert list(d["marcas"].values()) == ["recibido", "recibido"]
-    assert sorted(estado_partida(db, db.partida(pid), T0 + 12)["marcas"].values()) == ["leido", "recibido"]
+    assert sorted(estado_partida(db, db.partida(pid), T0 + 11.1)["marcas"].values()) == ["leido", "recibido"]
     # los dos salen leídos aunque conteste a la vez
     assert list(estado_partida(db, db.partida(pid), leido)["marcas"].values()) == ["leido", "leido"]
 
