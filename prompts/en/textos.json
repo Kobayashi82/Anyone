@@ -5,7 +5,7 @@
   "vuelta_sin_mensajes": "Nobody wrote while you were away. Don't recap your situation: they already know it. Tell them only what's new (something you did, saw, found out or decided), or check if they're still there. One short message is fine.",
   "vuelta_senal": "The connection dropped: for $minutos minutes nothing went through, neither way. Now it works again.\n$pendientes",
   "vuelta_noche": "It took much longer than you planned: night came and you slept.",
-  "vuelta_respaldo": "Earlier you came back to the communicator ($motivo) and only had time to send this: \"$mensaje\". You haven't answered anything else since.",
+  "vuelta_respaldo": "Earlier you came back to the communicator ($motivo) and only had time to send this before leaving again: \"$mensaje\". You haven't answered anything else since.",
   "dispositivo_encendido": "- If you leave (siguiente_despertar), dispositivo_encendido: true if the device stays on and in range, so messages keep arriving while you're away (you'll read them when you're back); false if you turn it off, it dies or you take it out of coverage.",
   "vuelta_con_mensajes": "While you were away they wrote (you read it now):\n$mensajes",
   "dados": "Result of what you tried ($accion): $resultado.",

@@ -101,6 +101,16 @@ const EN = {
   'Copiar': 'Copy', 'Quitar': 'Remove', 'caduca': 'expires', 'partidas': 'games', 'en marcha': 'running',
   'administrador': 'admin', 'Puedes tener': 'You can have', 'partidas en marcha a la vez.': 'games running at once.',
   'Tu cuenta': 'Your account',
+  'Cambiar el usuario': 'Change username', 'Cambiar la contraseña': 'Change password',
+  'Editar': 'Edit', 'Cambiar el nombre': 'Change the name', 'Poner la contraseña': 'Set the password',
+  'Contraseña nueva (cierra sus sesiones)': 'New password (signs them out)',
+  'Quitar el acceso': 'Revoke access', 'Devolver el acceso': 'Restore access', 'sin acceso': 'no access',
+  'Borrar la cuenta y sus datos': 'Delete the account and its data',
+  '¿Quitarle el acceso? Se cierran sus sesiones y sus partidas en marcha se pausan hasta que se lo devuelvas.':
+    'Revoke their access? Their sessions are closed and their running games pause until you restore it.',
+  '¿Borrar la cuenta y todas sus partidas? No se puede deshacer.':
+    'Delete the account and all their games? This cannot be undone.',
+  'cuenta creada': 'account created',
 }
 const FINALES = { rescate: 'rescate', salvarse_solo: 'salvarse_solo', muerte: 'muerte', final_abierto: 'final_abierto', agridulce: 'agridulce' }
 const FINALES_ES = { salvarse_solo: 'se salvó solo', final_abierto: 'final abierto' }
@@ -380,6 +390,7 @@ function pintarChat(id, p) {
   }
   if (abajo || nuevos) cont.scrollTop = cont.scrollHeight
   if (p.pc) ponerPc(p.pc)
+  const ocultaCaja = $('#redactar').hidden
 
   $('#chat-nombre').textContent = p.personaje || p.titulo || t('Creando la historia…')
   const [estado] = estadoPartida(p)
@@ -411,6 +422,7 @@ function pintarChat(id, p) {
   $('#abandonar').hidden = p.estado === 'terminada'
   $('#compartir').hidden = p.estado === 'creando' || p.estado === 'error'
   $('#compartir').textContent = t(p.compartir ? 'Enlace para compartir' : 'Compartir')
+  if (ocultaCaja && !$('#redactar').hidden) ajustarCaja()  // oculta no se puede medir: al aparecer
   contar()
 }
 
@@ -539,9 +551,14 @@ function contar() {
 }
 
 function ajustarCaja() {
+  // Alta como su texto (con los bordes: si no, a una línea ya salía la barra de desplazamiento), hasta 140 px;
+  // la barra, solo pasado ese tope
   const c = $('#texto')
   c.style.height = 'auto'
-  c.style.height = Math.min(c.scrollHeight, 140) + 'px'
+  const bordes = c.offsetHeight - c.clientHeight
+  const alto = c.scrollHeight + bordes
+  c.style.height = Math.min(alto, 140) + 'px'
+  c.classList.toggle('desborda', alto > 140)
 }
 $('#texto').addEventListener('input', () => { ajustarCaja(); contar() })
 $('#texto').addEventListener('keydown', (e) => {
@@ -894,13 +911,10 @@ async function vistaCuenta() {
   avisos()
   $('#ajustes-app').hidden = !nativa
   if (nativa) { pintarApp(); if (!actualizando) buscarVersion() }
-  $('#form-nombre').nombre.value = yo.nombre
-  mostrarError('#error-nombre', null)
   $('#cuenta-sin-clave').hidden = yo.tiene_clave
-  $('#campo-actual').hidden = !yo.tiene_clave
+  $('#abrir-clave').classList.toggle('primario', !yo.tiene_clave)
   $('#cuenta-limite').hidden = !yo.limite
   $('#cuenta-limite').textContent = yo.limite ? `${t('Puedes tener')} ${yo.limite} ${t('partidas en marcha a la vez.')}` : ''
-  mostrarError('#error-clave', null)
   $('#admin').hidden = !yo.admin
   if (yo.admin) pintarAdmin()
 }
@@ -924,9 +938,72 @@ async function pintarAdmin() {
   const us = $('#usuarios')
   us.replaceChildren()
   for (const u of d.usuarios) {
-    us.append(fila(el('span', 'crece', u.nombre + (u.admin ? ` · ${t('administrador')}` : '')),
-      el('small', 'nota', `${u.partidas} ${t('partidas')} · ${u.activas} ${t('en marcha')}`)))
+    const f = fila(el('span', 'crece', u.nombre + (u.admin ? ` · ${t('administrador')}` : '')),
+      el('small', 'nota', `${u.partidas} ${t('partidas')} · ${u.activas} ${t('en marcha')}` +
+        (u.bloqueado ? ` · ${t('sin acceso')}` : '')))
+    f.classList.toggle('sin-acceso', u.bloqueado)
+    if (!u.admin) {
+      const editar = el('button', 'boton pequeño', t('Editar'))
+      editar.onclick = () => abrirUsuario(u)
+      f.append(editar)
+    }
+    us.append(f)
   }
+}
+
+// El administrador con otra persona: nombre, contraseña nueva, quitar/devolver el acceso, borrarla
+let usuarioAbierto = null
+function abrirUsuario(u) {
+  usuarioAbierto = u
+  $('#usuario-titulo').textContent = u.nombre
+  $('#usuario-datos').textContent = `${t('cuenta creada')} ${hora(u.creado)} · ${u.partidas} ${t('partidas')} · ` +
+    `${u.activas} ${t('en marcha')}` + (u.bloqueado ? ` · ${t('sin acceso')}` : '')
+  $('#form-usuario-nombre').nombre.value = u.nombre
+  $('#form-usuario-clave').reset()
+  $('#usuario-acceso').textContent = t(u.bloqueado ? 'Devolver el acceso' : 'Quitar el acceso')
+  $('#usuario-acceso').classList.toggle('peligro', !u.bloqueado)
+  mostrarError('#error-usuario', null)
+  $('#hoja-usuario').hidden = false
+}
+
+async function accionUsuario(ruta, opciones, cerrar = false) {
+  try {
+    await api(`usuarios/${usuarioAbierto.id}${ruta}`, opciones)
+    mostrarError('#error-usuario', null)
+    if (cerrar) $('#hoja-usuario').hidden = true
+    await pintarAdmin()
+    return true
+  } catch (err) {
+    mostrarError('#error-usuario', err)
+    return false
+  }
+}
+
+$('#form-usuario-nombre').onsubmit = async (e) => {
+  e.preventDefault()
+  const nombre = e.target.nombre.value.trim()
+  if (await accionUsuario('/nombre', { method: 'POST', body: { nombre } })) {
+    usuarioAbierto.nombre = nombre
+    $('#usuario-titulo').textContent = nombre
+  }
+}
+$('#form-usuario-clave').onsubmit = async (e) => {
+  e.preventDefault()
+  if (await accionUsuario('/clave', { method: 'POST', body: { nueva: e.target.nueva.value } })) {
+    e.target.reset()
+    alert(t('Guardada.'))
+  }
+}
+$('#usuario-acceso').onclick = async () => {
+  const quitar = !usuarioAbierto.bloqueado
+  if (quitar && !confirm(t('¿Quitarle el acceso? Se cierran sus sesiones y sus partidas en marcha se pausan hasta que se lo devuelvas.'))) return
+  if (await accionUsuario('/acceso', { method: 'POST', body: { acceso: !quitar } })) {
+    abrirUsuario({ ...usuarioAbierto, bloqueado: quitar })
+  }
+}
+$('#usuario-borrar').onclick = async () => {
+  if (!confirm(t('¿Borrar la cuenta y todas sus partidas? No se puede deshacer.'))) return
+  await accionUsuario('', { method: 'DELETE' }, true)
 }
 
 $('#invitar').onclick = async () => {
@@ -939,12 +1016,28 @@ $('#invitar').onclick = async () => {
   pintarAdmin()
 }
 
+// Cambiar el usuario y la contraseña: cada uno en su hoja
+$('#abrir-nombre').onclick = () => {
+  $('#form-nombre').nombre.value = yo?.nombre || ''
+  mostrarError('#error-nombre', null)
+  $('#hoja-nombre').hidden = false
+  $('#form-nombre').nombre.focus()
+}
+$('#abrir-clave').onclick = () => {
+  $('#form-clave').reset()
+  $('#campo-actual').hidden = !yo?.tiene_clave
+  mostrarError('#error-clave', null)
+  $('#hoja-clave').hidden = false
+  const f = $('#form-clave')
+  ;(yo?.tiene_clave ? f.actual : f.nueva).focus()
+}
+
 $('#form-nombre').onsubmit = async (e) => {
   e.preventDefault()
   const f = e.target
   try {
     await api('yo/nombre', { method: 'POST', body: { nombre: f.nombre.value.trim() } })
-    alert(t('Guardado.'))
+    $('#hoja-nombre').hidden = true
     vistaCuenta()
   } catch (err) {
     mostrarError('#error-nombre', err)
@@ -957,12 +1050,18 @@ $('#form-clave').onsubmit = async (e) => {
   try {
     await api('yo/clave', { method: 'POST', body: { actual: f.actual.value, nueva: f.nueva.value } })
     f.reset()
-    mostrarError('#error-clave', null)
+    $('#hoja-clave').hidden = true
     alert(t('Guardada.'))
     vistaCuenta()
   } catch (err) {
     mostrarError('#error-clave', err)
   }
+}
+
+// Las hojas se cierran con su botón «Cancelar/Cerrar» o tocando fuera
+for (const id of ['#hoja-nombre', '#hoja-clave', '#hoja-usuario']) {
+  const h = $(id)
+  h.onclick = (e) => { if (e.target === h || e.target.closest('[data-cerrar]')) h.hidden = true }
 }
 
 $('#salir').onclick = async () => {
@@ -1073,6 +1172,8 @@ function ruta() {
 addEventListener('hashchange', ruta)
 
 aplicarTextos()
+// El idioma se cambia en Ajustes; en un enlace compartido (sin cuenta ni Ajustes), con el botón de la cabecera
+$('#idioma').hidden = !COMPARTIDA
 if (!COMPARTIDA) {
   if (!/^#\/(entrar|invitacion\/)/.test(location.hash)) cargarYo()
   pc()

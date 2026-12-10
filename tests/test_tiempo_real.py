@@ -126,9 +126,9 @@ def test_velocidad(entorno):
 
 # --- el comunicador: marcas y límite -------------------------------------------------------------------------------
 
-def _marcas(db, pid):
+def _marcas(db, pid, ahora=None):
     from vps.servidor import marca
-    return [marca(f) for f in db.q("SELECT * FROM mensajes WHERE partida_id = ? AND autor = 'jugador' ORDER BY id",
+    return [marca(f, ahora) for f in db.q("SELECT * FROM mensajes WHERE partida_id = ? AND autor = 'jugador' ORDER BY id",
                                    pid)]
 
 
@@ -140,7 +140,8 @@ def test_marcas_segun_el_canal(entorno, mecanica, encendido, esperado):
     pid = _crear(db, llms)
     _canal(db, pid, mecanica=mecanica)
     juego.mensaje_jugador(db, pid, "here", ahora=T0 + 10)
-    assert _marcas(db, pid) == ["recibido"]  # en el comunicador: llega siempre
+    assert _marcas(db, pid, T0 + 10) == ["recibido"]  # en el comunicador: llega siempre
+    assert _marcas(db, pid, T0 + 10 + juego.tiempo_lectura("here")) == ["leido"]  # lo ve enseguida
     juego.atender(db, _siguiente(db, T0 + 15), llms, ahora=T0 + 15)
     assert _marcas(db, pid) == ["leido"]
     _estado(db, pid, en_comunicador=False, dispositivo_encendido=encendido)
@@ -198,12 +199,22 @@ def test_respaldo_del_despertar(entorno):
     assert juego.respaldo(db, ev, T0 + 900) == "mensaje de respaldo"
     ultimo = db.q("SELECT * FROM mensajes WHERE partida_id = ? ORDER BY id DESC LIMIT 1", pid)[0]
     assert (ultimo["autor"], ultimo["texto"]) == ("personaje", "back. soaked.")
-    assert db.partida(pid)["estado_mundo"]["en_comunicador"] is True
+    # sin PC no puede contestar: deja el mensaje y se va (no se queda «en el comunicador»)
+    assert db.partida(pid)["estado_mundo"]["en_comunicador"] is False
     assert _marcas(db, pid)[-1] == "recibido"  # le ha llegado, pero lo contestará la IA cuando haya PC
-    # cuando vuelve el PC, contesta lo pendiente sabiendo lo que pasó
-    assert juego.al_volver_el_pc(db, T0 + 1000) == 1
+    db.x("UPDATE eventos SET estado = 'hecho' WHERE id = ?", ev_id)  # lo hace el motor
+    vuelta = db.pendiente(pid, "despertar")
+    assert json.loads(vuelta["payload_json"])["tras_respaldo"] and not juego.tiene_respaldo(vuelta)
+    juego.mensaje_jugador(db, pid, "hello??", ahora=T0 + 950)
+    assert db.pendiente(pid, "respuesta") is None  # no está: ni respuesta ni «escribiendo…»
+    # cuando vuelve el PC, vuelve ya y contesta lo pendiente sabiendo lo que pasó
+    db.x("UPDATE eventos SET wake_at = ?, fallo_desde = ? WHERE id = ?", T0 + 2000, T0 + 960, vuelta["id"])
+    juego.al_volver_el_pc(db, T0 + 1000)
     juego.atender(db, _siguiente(db, T0 + 1000), llms, ahora=T0 + 1000)
+    assert db.partida(pid)["estado_mundo"]["en_comunicador"] is True
+    assert _marcas(db, pid) == ["leido", "leido"]
     prompt = llm.llamadas[-1].mensajes[1]["content"]
+    assert "hello??" in prompt
     assert "did you find water?" in prompt and "back. soaked." in prompt and "only had time" in prompt
 
 
@@ -347,3 +358,55 @@ def test_vapid():
     crudo = webpush.deb64(firma)
     der = encode_dss_signature(int.from_bytes(crudo[:32], "big"), int.from_bytes(crudo[32:], "big"))
     v.clave.public_key().verify(der, f"{cabecera}.{datos}".encode(), ec.ECDSA(hashes.SHA256()))
+
+
+def test_lee_antes_de_escribir(entorno):
+    from vps.servidor import escribiendo, estado_partida
+    db, llm, llms = entorno
+    pid = _crear(db, llms)
+    db.x("UPDATE mensajes SET enviado_at = ? WHERE partida_id = ?", T0, pid)
+    texto = "two messages, both seen"
+    juego.mensaje_jugador(db, pid, "first", ahora=T0 + 10)
+    juego.mensaje_jugador(db, pid, texto, ahora=T0 + 11)
+    leido = T0 + 11 + juego.tiempo_lectura(texto)
+    db.x("UPDATE eventos SET estado = 'haciendo' WHERE tipo = 'respuesta'")  # se está generando
+    assert not escribiendo(db, pid, T0 + 11.5)  # aún lo está leyendo
+    assert escribiendo(db, pid, leido + 0.1)
+    d = estado_partida(db, db.partida(pid), T0 + 11.5)
+    assert abs(d["proximo_en"] - (T0 + 10 + juego.tiempo_lectura("first") - (T0 + 11.5))) < 0.01
+    assert list(d["marcas"].values()) == ["recibido", "recibido"]
+    assert sorted(estado_partida(db, db.partida(pid), T0 + 12)["marcas"].values()) == ["leido", "recibido"]
+    # los dos salen leídos aunque conteste a la vez
+    assert list(estado_partida(db, db.partida(pid), leido)["marcas"].values()) == ["leido", "leido"]
+
+
+class PCApagado:
+    def __init__(self):
+        self.llamadas = 0
+
+    def estado(self):
+        raise NoDisponible("apagado", "prueba")
+
+    def __call__(self, *a, **k):
+        self.llamadas += 1
+        raise NoDisponible("apagado", "prueba")
+
+
+def test_sin_pc_no_se_pone_a_escribir(entorno):
+    db, llm, llms = entorno
+    pid = _crear(db, llms)
+    juego.mensaje_jugador(db, pid, "hi")
+    pc = PCApagado()
+    estados = []
+
+    async def correr():
+        m = motor_mod.Motor(db, {"rapida": pc, "fondo": pc})
+        orig = m.bus.publicar
+        m.bus.publicar = lambda p=None: (estados.append(db.uno("SELECT estado FROM eventos WHERE tipo = 'respuesta'")
+                                                        ["estado"]), orig(p))
+        await m._hacer(db.siguiente_evento(10 ** 11))
+        assert m.pc["estado"] == "apagado"
+    asyncio.run(correr())
+    assert pc.llamadas == 0 and "haciendo" not in estados
+    ev = db.uno("SELECT * FROM eventos WHERE tipo = 'respuesta'")
+    assert ev["estado"] == "pendiente" and ev["intentos"] == 1 and ev["fallo_desde"]

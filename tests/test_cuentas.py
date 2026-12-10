@@ -162,3 +162,42 @@ def test_limite_de_partidas_activas(tmp_path):
         # y no ve las partidas de luis
         assert all(p["id"] not in ids for p in await (await c.get("/api/partidas")).json())
     _con_cliente(tmp_path, prueba)
+
+
+def test_el_administrador_gestiona_personas(tmp_path):
+    async def prueba(c, db):
+        k = _admin(db)
+        codigo = cuentas.nueva_invitacion(db, k["id"])
+        await c.post("/api/registro", json={"codigo": codigo, "nombre": "luis", "clave": "clave-de-luis"})
+        luis = db.uno("SELECT * FROM usuarios WHERE nombre = 'luis'")
+        pid = (await (await c.post("/api/partidas", json={})).json())["id"]
+        token_luis = c.session.cookie_jar.filter_cookies(c.make_url("/"))[cuentas.COOKIE].value
+        # luis no gestiona a nadie
+        assert (await c.post(f"/api/usuarios/{k['id']}/acceso", json={"acceso": False})).status == 403
+        c.session.cookie_jar.clear()
+        await c.post("/api/entrar", json={"nombre": "koba", "clave": "clave-de-koba"})
+        # ni el administrador a sí mismo
+        assert (await c.delete(f"/api/usuarios/{k['id']}")).status == 403
+        # nombre y contraseña nuevos (la contraseña cierra sus sesiones)
+        assert (await c.post(f"/api/usuarios/{luis['id']}/nombre", json={"nombre": "koba"})).status == 400
+        assert (await c.post(f"/api/usuarios/{luis['id']}/nombre", json={"nombre": "Luisito"})).status == 200
+        assert (await c.post(f"/api/usuarios/{luis['id']}/clave", json={"nueva": "nueva-de-luis"})).status == 200
+        assert cuentas.usuario_de_sesion(db, token_luis) is None
+        assert cuentas.entrar(db, "luisito", "nueva-de-luis") is not None
+        # sin acceso: no entra y sus partidas se pausan; con acceso, siguen
+        assert (await c.post(f"/api/usuarios/{luis['id']}/acceso", json={"acceso": False})).status == 200
+        assert cuentas.entrar(db, "luisito", "nueva-de-luis") is None
+        assert db.siguiente_evento(10 ** 11) is None
+        db.nuevo_evento(pid, "resumen", 0)
+        assert db.siguiente_evento(10 ** 11) is None  # lo nuevo también nace pausado
+        lista = await (await c.get("/api/invitaciones")).json()
+        assert [u["bloqueado"] for u in lista["usuarios"] if u["nombre"] == "Luisito"] == [True]
+        assert (await c.post(f"/api/usuarios/{luis['id']}/acceso", json={"acceso": True})).status == 200
+        assert cuentas.entrar(db, "luisito", "nueva-de-luis") is not None
+        assert db.siguiente_evento(10 ** 11) is not None
+        # borrar: la cuenta y todo lo suyo
+        assert (await c.delete(f"/api/usuarios/{luis['id']}")).status == 200
+        assert db.uno("SELECT 1 FROM usuarios WHERE id = ?", luis["id"]) is None
+        assert db.partida(pid) is None and not db.q("SELECT 1 FROM eventos WHERE partida_id = ?", pid)
+        assert not db.q("SELECT 1 FROM invitaciones WHERE usada_por = ?", luis["id"])
+    _con_cliente(tmp_path, prueba)

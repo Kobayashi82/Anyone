@@ -111,13 +111,16 @@ def _resumen(db: DB, p: dict, ahora: float) -> dict:
     }
 
 
-def marca(f) -> str | None:
-    """La marca de un mensaje del jugador: enviado (✓), recibido (✓✓), leido (✓✓ en color) o perdido."""
+def marca(f, ahora: float | None = None) -> str | None:
+    """La marca de un mensaje del jugador: enviado (✓), recibido (✓✓), leido (✓✓ en color) o perdido.
+    leido_at puede ser futuro (lo está leyendo): con `ahora`, solo cuenta si ya ha pasado."""
     if f["autor"] != "jugador":
         return None
     if f["perdido"]:
         return "perdido"
-    return "leido" if f["leido_at"] else "recibido" if f["recibido_at"] else "enviado"
+    if f["leido_at"] and (ahora is None or f["leido_at"] <= ahora):
+        return "leido"
+    return "recibido" if f["recibido_at"] else "enviado"
 
 
 def estado_partida(db: DB, p: dict, ahora: float, tras: float = 0) -> dict:
@@ -125,14 +128,16 @@ def estado_partida(db: DB, p: dict, ahora: float, tras: float = 0) -> dict:
     del último que tiene), las marcas de los últimos del jugador y el estado del personaje."""
     filas = db.q("SELECT * FROM mensajes WHERE partida_id = ? AND enviado_at >= ? AND enviado_at <= ? "
                  "ORDER BY enviado_at, id", p["id"], tras, ahora)
-    proximo = db.uno("SELECT MIN(enviado_at) AS t FROM mensajes WHERE partida_id = ? AND enviado_at > ?",
-                     p["id"], ahora)
+    # Lo próximo que cambia solo: llega un mensaje del personaje o se pone una marca de leído
+    proximo = db.uno("SELECT MIN(t) AS t FROM (SELECT MIN(enviado_at) AS t FROM mensajes WHERE partida_id = ? AND "
+                     "enviado_at > ? UNION ALL SELECT MIN(leido_at) FROM mensajes WHERE partida_id = ? AND "
+                     "autor = 'jugador' AND leido_at > ?)", p["id"], ahora, p["id"], ahora)
     recientes = db.q("SELECT * FROM mensajes WHERE partida_id = ? AND autor = 'jugador' ORDER BY id DESC LIMIT ?",
                      p["id"], MARCAS_RECIENTES)
     r = _resumen(db, p, ahora)
     r["mensajes"] = [{"id": f["id"], "autor": f["autor"], "texto": f["texto"], "texto_es": f["texto_es"],
-                      "enviado_at": f["enviado_at"], "marca": marca(f)} for f in filas]
-    r["marcas"] = {str(f["id"]): marca(f) for f in recientes}
+                      "enviado_at": f["enviado_at"], "marca": marca(f, ahora)} for f in filas]
+    r["marcas"] = {str(f["id"]): marca(f, ahora) for f in recientes}
     r["proximo_en"] = round(proximo["t"] - ahora, 2) if proximo and proximo["t"] else None
     r["brief"] = p["brief"]
     canal = (p["biblia"] or {}).get("canal") or {}
@@ -165,7 +170,10 @@ def historia(db: DB, p: dict) -> dict:
 
 
 def escribiendo(db: DB, pid: int, ahora: float) -> bool:
-    """«Escribiendo…»: hay una respuesta generándose o mensajes del personaje que aún no han llegado."""
+    """«Escribiendo…»: hay una respuesta generándose o mensajes del personaje que aún no han llegado. Nunca
+    mientras aún está leyendo lo último del jugador (primero sale «leído», luego se pone a escribir)."""
+    if db.uno("SELECT 1 FROM mensajes WHERE partida_id = ? AND autor = 'jugador' AND leido_at > ?", pid, ahora):
+        return False
     if db.uno("SELECT 1 FROM eventos WHERE partida_id = ? AND tipo IN ('respuesta', 'suceso', 'despertar', 'final') "
               "AND estado = 'haciendo'", pid):
         return True
@@ -289,11 +297,66 @@ async def invitaciones(req):
     ahora = time.time()
     pendientes = db.q("SELECT codigo, creada, caduca FROM invitaciones WHERE usada_por IS NULL AND caduca > ? "
                       "ORDER BY creada DESC", ahora)
-    usuarios = db.q("SELECT u.id, u.nombre, u.admin, u.creado, (SELECT COUNT(*) FROM partidas p WHERE "
+    usuarios = db.q("SELECT u.id, u.nombre, u.admin, u.bloqueado, u.creado, (SELECT COUNT(*) FROM partidas p WHERE "
                     "p.usuario_id = u.id) AS partidas, (SELECT COUNT(*) FROM partidas p WHERE p.usuario_id = u.id "
                     "AND p.estado IN ('creando', 'activa')) AS activas FROM usuarios u ORDER BY u.creado")
     return web.json_response({"invitaciones": [dict(f) for f in pendientes],
-                              "usuarios": [{**dict(f), "admin": bool(f["admin"])} for f in usuarios]})
+                              "usuarios": [{**dict(f), "admin": bool(f["admin"]), "bloqueado": bool(f["bloqueado"])}
+                                           for f in usuarios]})
+
+
+def _otro_usuario(req):
+    """El administrador gestiona a otra persona (no a sí mismo ni a otro administrador)."""
+    yo_ = admin(req)
+    try:
+        uid = int(req.match_info["uid"])
+    except ValueError:
+        raise web.HTTPNotFound() from None
+    u = req.app["db"].uno("SELECT * FROM usuarios WHERE id = ?", uid)
+    if u is None:
+        raise web.HTTPNotFound()
+    if u["id"] == yo_["id"] or u["admin"]:
+        raise web.HTTPForbidden(text="A un administrador no se le gestiona desde aquí")
+    return u
+
+
+async def usuario_nombre(req):
+    u = _otro_usuario(req)
+    d = await _datos(req)
+    error = cuentas.cambiar_nombre(req.app["db"], u["id"], str(d.get("nombre", "")).strip())
+    if error:
+        raise web.HTTPBadRequest(text=error)
+    return web.json_response({"ok": True})
+
+
+async def usuario_clave(req):
+    """Una contraseña nueva para otra persona (la olvidó): sus sesiones se cierran."""
+    u = _otro_usuario(req)
+    d = await _datos(req)
+    nueva = str(d.get("nueva", ""))
+    error = cuentas.validar_clave(nueva)
+    if error:
+        raise web.HTTPBadRequest(text=error)
+    cuentas.poner_clave(req.app["db"], u["id"], nueva)
+    req.app["db"].x("DELETE FROM sesiones WHERE usuario_id = ?", u["id"])
+    return web.json_response({"ok": True})
+
+
+async def usuario_acceso(req):
+    u = _otro_usuario(req)
+    d = await _datos(req)
+    if d.get("acceso"):
+        cuentas.devolver_acceso(req.app["db"], u["id"])
+        req.app["motor"].despertar()
+    else:
+        cuentas.quitar_acceso(req.app["db"], u["id"])
+    return web.json_response({"ok": True})
+
+
+async def usuario_borrar(req):
+    u = _otro_usuario(req)
+    req.app["db"].borrar_usuario(u["id"])
+    return web.json_response({"ok": True})
 
 
 async def nueva_invitacion(req):
@@ -718,6 +781,10 @@ def crear_app(db: DB, llms: dict, prefijos: tuple[str, ...] = ("",), authelia: b
         app.router.add_get(p + "/api/invitaciones", invitaciones)
         app.router.add_post(p + "/api/invitaciones", nueva_invitacion)
         app.router.add_delete(p + "/api/invitaciones/{codigo}", borrar_invitacion)
+        app.router.add_post(p + "/api/usuarios/{uid}/nombre", usuario_nombre)
+        app.router.add_post(p + "/api/usuarios/{uid}/clave", usuario_clave)
+        app.router.add_post(p + "/api/usuarios/{uid}/acceso", usuario_acceso)
+        app.router.add_delete(p + "/api/usuarios/{uid}", usuario_borrar)
         app.router.add_get(p + "/api/pc", estado_pc)
         app.router.add_get(p + "/api/partidas", partidas)
         app.router.add_post(p + "/api/partidas", nueva_partida)

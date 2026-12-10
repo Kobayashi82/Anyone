@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS eventos (
     wake_at REAL NOT NULL,
     prioridad INTEGER NOT NULL,        -- 1 respuesta, 2 despertar/suceso/final, 3 director, 4 biblia, 5 resumen
     payload_json TEXT NOT NULL DEFAULT '{}',
-    estado TEXT NOT NULL DEFAULT 'pendiente',   -- pendiente | haciendo | hecho | fallido | cancelado
+    estado TEXT NOT NULL DEFAULT 'pendiente',   -- pendiente | haciendo | hecho | fallido | cancelado | pausado (sin acceso)
     intentos INTEGER NOT NULL DEFAULT 0,
     error TEXT,
     creado REAL NOT NULL,
@@ -151,7 +151,8 @@ class DB:
                                "notificado": "INTEGER NOT NULL DEFAULT 0", "original": "TEXT", "texto_es": "TEXT"},
                   "eventos": {"fallo_desde": "REAL"},
                   "partidas": {"compartir": "TEXT"},
-                  "usuarios": {"clave_hash": "TEXT", "admin": "INTEGER NOT NULL DEFAULT 0"}}
+                  "usuarios": {"clave_hash": "TEXT", "admin": "INTEGER NOT NULL DEFAULT 0",
+                               "bloqueado": "INTEGER NOT NULL DEFAULT 0"}}
         for tabla, columnas in nuevas.items():
             hay = {f["name"] for f in self.con.execute(f"PRAGMA table_info({tabla})")}
             for col, tipo in columnas.items():
@@ -246,15 +247,36 @@ class DB:
                 self.con.execute("ROLLBACK")
                 raise
 
+    def borrar_usuario(self, uid: int):
+        """Una persona fuera del todo: sus partidas (con todo lo suyo), sesiones, avisos e invitaciones."""
+        with self.cerrojo:
+            for f in self.q("SELECT id FROM partidas WHERE usuario_id = ?", uid):
+                self.borrar_partida(f["id"])
+            self.con.execute("BEGIN")
+            try:
+                self.con.execute("DELETE FROM entregas WHERE dispositivo_id IN "
+                                 "(SELECT id FROM dispositivos WHERE usuario_id = ?)", (uid,))
+                for tabla in ("sesiones", "dispositivos", "suscripciones"):
+                    self.con.execute(f"DELETE FROM {tabla} WHERE usuario_id = ?", (uid,))
+                self.con.execute("DELETE FROM invitaciones WHERE usada_por = ? OR de_usuario_id = ?", (uid, uid))
+                self.con.execute("DELETE FROM usuarios WHERE id = ?", (uid,))
+                self.con.execute("COMMIT")
+            except BaseException:
+                self.con.execute("ROLLBACK")
+                raise
+
     # --- mensajes ----------------------------------------------------------------------------------------------
 
     def mensaje(self, pid: int, autor: str, texto: str, enviado_at: float | None = None, *,
-                recibido_at: float | None = None, perdido: bool = False, texto_es: str | None = None) -> int:
-        """texto: tal cual (lo del personaje, en inglés: lo que ve el modelo); texto_es: su traducción, si ya la hay."""
+                recibido_at: float | None = None, perdido: bool = False, texto_es: str | None = None,
+                leido_at: float | None = None) -> int:
+        """texto: tal cual (lo del personaje, en inglés: lo que ve el modelo); texto_es: su traducción, si ya la hay.
+        leido_at: del jugador, cuándo lo verá leído (puede ser futuro). No cuenta como leído por el modelo: eso es
+        leido_por_personaje, que se pone al contestarlo."""
         ahora = time.time()
         return self.x("INSERT INTO mensajes (partida_id, autor, texto, creado_at, enviado_at, recibido_at, perdido, "
-                      "notificado, texto_es) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", pid, autor, texto, ahora,
-                      enviado_at or ahora, recibido_at, int(perdido), int(autor == "jugador"), texto_es)
+                      "notificado, texto_es, leido_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", pid, autor, texto, ahora,
+                      enviado_at or ahora, recibido_at, int(perdido), int(autor == "jugador"), texto_es, leido_at)
 
     def no_leidos(self, pid: int) -> list[sqlite3.Row]:
         """Lo que el jugador escribió y el personaje aún no ha leído (sin los perdidos: esos no le llegan nunca)."""
@@ -265,8 +287,8 @@ class DB:
         ahora = ahora or time.time()
         with self.cerrojo:
             for i in ids:
-                self.x("UPDATE mensajes SET leido_por_personaje = 1, leido_at = ?, "
-                       "recibido_at = COALESCE(recibido_at, ?) WHERE id = ?", ahora, ahora, i)
+                self.x("UPDATE mensajes SET leido_por_personaje = 1, leido_at = MIN(COALESCE(leido_at, ?), ?), "
+                       "recibido_at = COALESCE(recibido_at, ?) WHERE id = ?", ahora, ahora, ahora, i)
 
     def marcar_recibidos(self, pid: int, ahora: float):
         """Lo pendiente llega al dispositivo del personaje (✓✓)."""
@@ -286,12 +308,16 @@ class DB:
     # --- eventos -----------------------------------------------------------------------------------------------
 
     def nuevo_evento(self, pid: int, tipo: str, wake_at: float, payload: dict | None = None) -> int:
-        return self.x("INSERT INTO eventos (partida_id, tipo, wake_at, prioridad, payload_json, creado) "
-                      "VALUES (?, ?, ?, ?, ?, ?)", pid, tipo, wake_at, PRIORIDAD[tipo],
-                      json.dumps(payload or {}, ensure_ascii=False), time.time())
+        """Si la persona está sin acceso (cuentas.quitar_acceso), el evento nace «pausado»."""
+        bloqueado = self.uno("SELECT 1 FROM partidas p JOIN usuarios u ON u.id = p.usuario_id "
+                             "WHERE p.id = ? AND u.bloqueado = 1", pid)
+        return self.x("INSERT INTO eventos (partida_id, tipo, wake_at, prioridad, payload_json, creado, estado) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?)", pid, tipo, wake_at, PRIORIDAD[tipo],
+                      json.dumps(payload or {}, ensure_ascii=False), time.time(),
+                      "pausado" if bloqueado else "pendiente")
 
     def pendiente(self, pid: int, tipo: str) -> sqlite3.Row | None:
-        return self.uno("SELECT * FROM eventos WHERE partida_id = ? AND tipo = ? AND estado IN ('pendiente', 'haciendo')"
+        return self.uno("SELECT * FROM eventos WHERE partida_id = ? AND tipo = ? AND estado IN ('pendiente', 'haciendo', 'pausado')"
                         " ORDER BY wake_at LIMIT 1", pid, tipo)
 
     def siguiente_evento(self, ahora: float) -> sqlite3.Row | None:

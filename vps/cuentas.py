@@ -90,7 +90,7 @@ def usuario_de_sesion(db: DB, token: str | None, ahora: float | None = None):
         return None
     if s["usada"] < ahora - 3600:  # se renueva (como mucho una escritura por hora)
         db.x("UPDATE sesiones SET usada = ? WHERE id = ?", ahora, s["id"])
-    return db.uno("SELECT * FROM usuarios WHERE id = ?", s["usuario_id"])
+    return db.uno("SELECT * FROM usuarios WHERE id = ? AND bloqueado = 0", s["usuario_id"])
 
 
 def cerrar_sesion(db: DB, token: str | None):
@@ -104,7 +104,27 @@ def entrar(db: DB, nombre: str, clave: str):
     if u is None:
         comprobar_clave(clave, hash_clave("x"))  # mismo tiempo exista o no (no se adivinan nombres)
         return None
-    return u if comprobar_clave(clave, u["clave_hash"]) else None
+    return u if comprobar_clave(clave, u["clave_hash"]) and not u["bloqueado"] else None
+
+
+def quitar_acceso(db: DB, uid: int):
+    """Sin acceso (lo hace el administrador; se puede devolver): fuera sus sesiones y sus avisos. Sus partidas se
+    quedan, pero las que estaban en marcha se pausan: nadie las va a leer y no deben gastar el PC."""
+    with db.cerrojo:
+        db.x("UPDATE usuarios SET bloqueado = 1 WHERE id = ?", uid)
+        for tabla in ("sesiones", "dispositivos", "suscripciones"):
+            db.x(f"DELETE FROM {tabla} WHERE usuario_id = ?", uid)
+        db.x("UPDATE eventos SET estado = 'pausado' WHERE estado = 'pendiente' AND partida_id IN "
+             "(SELECT id FROM partidas WHERE usuario_id = ?)", uid)
+
+
+def devolver_acceso(db: DB, uid: int, ahora: float | None = None):
+    """Puede volver a entrar; lo pausado sigue desde ahora (lo que tocaba mientras tanto, enseguida)."""
+    ahora = ahora or time.time()
+    with db.cerrojo:
+        db.x("UPDATE usuarios SET bloqueado = 0 WHERE id = ?", uid)
+        db.x("UPDATE eventos SET estado = 'pendiente', wake_at = MAX(wake_at, ?) WHERE estado = 'pausado' AND "
+             "partida_id IN (SELECT id FROM partidas WHERE usuario_id = ?)", ahora, uid)
 
 
 def cambiar_nombre(db: DB, usuario_id: int, nombre: str) -> str | None:

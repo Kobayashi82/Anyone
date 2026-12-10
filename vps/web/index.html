@@ -19,7 +19,7 @@
     <div class="sub" id="chat-sub"></div>
   </div>
   <div class="herramientas">
-    <button class="idioma" id="idioma" title="Idioma / Language">EN</button>
+    <button class="idioma" id="idioma" title="Idioma / Language" hidden>EN</button>
     <button class="menu" id="menu" hidden aria-label="Más">⋯</button>
     <button class="cuenta" id="cuenta" hidden aria-label="Ajustes" title="Ajustes">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
@@ -32,7 +32,9 @@
   <section id="vista-lista" class="vista">
     <div class="lista-cabecera">
       <h1 data-t="Tus partidas">Tus partidas</h1>
-      <button class="boton primario" id="nueva" data-t="Nueva partida">Nueva partida</button>
+      <button class="boton primario con-icono" id="nueva"><svg viewBox="0 0 24 24" width="16" height="16" fill="none"
+        stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span
+        data-t="Nueva partida">Nueva partida</span></button>
     </div>
     <!-- Lo que conviene saber al entrar: hay versión nueva de la app, o los avisos están apagados (→ Ajustes) -->
     <div class="avisos" id="aviso-lista" hidden>
@@ -182,23 +184,10 @@
     <p class="nota"><span data-t="Has entrado como">Has entrado como</span> <strong id="cuenta-nombre"></strong></p>
     <p class="nota" id="cuenta-limite" hidden></p>
     <p class="aviso-cuenta" id="cuenta-sin-clave" hidden data-t="Ponte una contraseña: sin ella no podrás volver a entrar.">Ponte una contraseña: sin ella no podrás volver a entrar.</p>
-    <form id="form-nombre" class="form">
-      <h3 data-t="Usuario">Usuario</h3>
-      <label class="campo"><span data-t="Tu nombre de usuario (al entrar da igual mayúsculas o minúsculas)">Tu nombre de usuario (al entrar da igual mayúsculas o minúsculas)</span>
-        <input name="nombre" autocomplete="username" autocapitalize="none" minlength="3" maxlength="24"
-               pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,23}" required></label>
-      <p class="error" id="error-nombre" hidden></p>
-      <div class="acciones"><button type="submit" class="boton primario" data-t="Guardar">Guardar</button></div>
-    </form>
-    <form id="form-clave" class="form">
-      <h3 data-t="Contraseña">Contraseña</h3>
-      <label class="campo" id="campo-actual"><span data-t="La actual">La actual</span>
-        <input name="actual" type="password" autocomplete="current-password"></label>
-      <label class="campo"><span data-t="La nueva">La nueva</span>
-        <input name="nueva" type="password" autocomplete="new-password" minlength="8" required></label>
-      <p class="error" id="error-clave" hidden></p>
-      <div class="acciones"><button type="submit" class="boton primario" data-t="Guardar">Guardar</button></div>
-    </form>
+    <div class="segmento">
+      <button class="boton" id="abrir-nombre" data-t="Cambiar el usuario">Cambiar el usuario</button>
+      <button class="boton" id="abrir-clave" data-t="Cambiar la contraseña">Cambiar la contraseña</button>
+    </div>
     <div id="admin" hidden>
       <h2 data-t="Invitaciones">Invitaciones</h2>
       <p class="nota" data-t="Cada enlace sirve para crear una cuenta, una sola vez, durante 7 días.">Cada enlace sirve para crear una cuenta, una sola vez, durante 7 días.</p>
@@ -233,6 +222,59 @@
     <button class="boton primario" id="copiar-enlace" data-t="Copiar el enlace">Copiar el enlace</button>
     <button class="boton peligro" id="dejar-compartir" data-t="Dejar de compartir">Dejar de compartir</button>
     <button class="boton" id="cerrar-compartir" data-t="Cerrar">Cerrar</button>
+  </div>
+</div>
+
+<div class="hoja" id="hoja-nombre" hidden>
+  <form class="hoja-panel form" id="form-nombre">
+    <h3 data-t="Cambiar el usuario">Cambiar el usuario</h3>
+    <label class="campo"><span data-t="Tu nombre de usuario (al entrar da igual mayúsculas o minúsculas)">Tu nombre de usuario (al entrar da igual mayúsculas o minúsculas)</span>
+      <input name="nombre" autocomplete="username" autocapitalize="none" minlength="3" maxlength="24"
+             pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,23}" required></label>
+    <p class="error" id="error-nombre" hidden></p>
+    <div class="acciones">
+      <button type="button" class="boton" data-cerrar data-t="Cancelar">Cancelar</button>
+      <button type="submit" class="boton primario" data-t="Guardar">Guardar</button>
+    </div>
+  </form>
+</div>
+
+<div class="hoja" id="hoja-clave" hidden>
+  <form class="hoja-panel form" id="form-clave">
+    <h3 data-t="Cambiar la contraseña">Cambiar la contraseña</h3>
+    <label class="campo" id="campo-actual"><span data-t="La actual">La actual</span>
+      <input name="actual" type="password" autocomplete="current-password"></label>
+    <label class="campo"><span data-t="La nueva">La nueva</span>
+      <input name="nueva" type="password" autocomplete="new-password" minlength="8" required>
+      <small class="nota" data-t="Al menos 8 caracteres.">Al menos 8 caracteres.</small></label>
+    <p class="error" id="error-clave" hidden></p>
+    <div class="acciones">
+      <button type="button" class="boton" data-cerrar data-t="Cancelar">Cancelar</button>
+      <button type="submit" class="boton primario" data-t="Guardar">Guardar</button>
+    </div>
+  </form>
+</div>
+
+<!-- El administrador, con otra persona -->
+<div class="hoja" id="hoja-usuario" hidden>
+  <div class="hoja-panel">
+    <h3 id="usuario-titulo"></h3>
+    <p class="nota" id="usuario-datos"></p>
+    <form class="form" id="form-usuario-nombre">
+      <label class="campo"><span data-t="Usuario">Usuario</span>
+        <input name="nombre" autocomplete="off" autocapitalize="none" minlength="3" maxlength="24"
+               pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,23}" required></label>
+      <div class="acciones"><button type="submit" class="boton pequeño" data-t="Cambiar el nombre">Cambiar el nombre</button></div>
+    </form>
+    <form class="form" id="form-usuario-clave">
+      <label class="campo"><span data-t="Contraseña nueva (cierra sus sesiones)">Contraseña nueva (cierra sus sesiones)</span>
+        <input name="nueva" type="password" autocomplete="new-password" minlength="8" required></label>
+      <div class="acciones"><button type="submit" class="boton pequeño" data-t="Poner la contraseña">Poner la contraseña</button></div>
+    </form>
+    <p class="error" id="error-usuario" hidden></p>
+    <button class="boton peligro" id="usuario-acceso"></button>
+    <button class="boton peligro" id="usuario-borrar" data-t="Borrar la cuenta y sus datos">Borrar la cuenta y sus datos</button>
+    <button class="boton" data-cerrar data-t="Cerrar">Cerrar</button>
   </div>
 </div>
 

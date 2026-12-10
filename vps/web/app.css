@@ -172,3 +172,22 @@ textarea:focus, input:focus { outline: none; border-color: var(--acento); }
 .cuenta.pendiente { position: relative; }
 .cuenta.pendiente::after { content: ''; position: absolute; top: 2px; right: 2px; width: 7px; height: 7px;
   border-radius: 50%; background: var(--acento); }
+
+/* toques en el móvil: sin el recuadro azul ni la selección del texto del botón */
+button, .boton, .tarjeta { -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+button:focus:not(:focus-visible) { outline: none; }
+
+/* lista: botón de nueva partida con su + y algo de aire antes de la primera */
+.lista-cabecera { margin-bottom: 18px; }
+.lista-cabecera h1 { margin-bottom: 6px; }
+.con-icono { display: inline-flex; align-items: center; gap: 7px; }
+
+/* caja de escribir: sin barra de desplazamiento hasta que hace falta */
+.redactar textarea { overflow-y: hidden; }
+.redactar textarea.desborda { overflow-y: auto; }
+
+/* hojas con formulario (cambiar usuario, contraseña; el administrador con otra persona) */
+.hoja-panel h3 { margin: 0 0 2px; font-size: 16px; }
+.hoja-panel.form, .hoja-panel .form { margin-top: 0; gap: 12px; }
+.hoja-panel .acciones { flex-wrap: wrap; }
+.lista-simple .fila.sin-acceso .crece { color: var(--suave); text-decoration: line-through; }

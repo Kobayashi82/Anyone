@@ -150,17 +150,40 @@ class Motor:
 
     # --- un evento ---------------------------------------------------------------------------------------------
 
+    async def _comprobar_pc(self, ev):
+        """Antes de ponerse con un evento, ¿está el PC? (5 s como mucho.) Así, con el PC apagado, la página no
+        enseña «escribiendo…» mientras se espera a que la petición de verdad caduque."""
+        estado = getattr(self.llms.get("fondo"), "estado", None)
+        if estado is None:
+            return
+        d = await asyncio.to_thread(estado)
+        if d.get("bloqueo") and ev["tipo"] != "traducir":  # traducir va por la CPU: la GPU ocupada no importa
+            raise NoDisponible("ocupado", d["bloqueo"])
+
     async def _hacer(self, ev):
         pid = ev["partida_id"]
-        self.db.x("UPDATE eventos SET estado = 'haciendo', intentos = intentos + 1 WHERE id = ?", ev["id"])
         self.en_curso = {"evento": ev["id"], "partida": pid, "tipo": ev["tipo"], "desde": time.time()}
+        try:
+            await self._comprobar_pc(ev)
+        except NoDisponible as e:
+            try:
+                a = juego.silencio(self.db, ev)  # de noche no toca de todas formas: ni intento ni respaldo
+                if a:
+                    self._aplazar(ev, a)
+                else:
+                    self.db.x("UPDATE eventos SET intentos = intentos + 1 WHERE id = ?", ev["id"])
+                    await self._sin_pc(ev, e)
+            finally:
+                self.en_curso = None
+                self.bus.publicar(pid)
+            return
+        self.db.x("UPDATE eventos SET estado = 'haciendo', intentos = intentos + 1 WHERE id = ?", ev["id"])
         self.bus.publicar(pid)
         try:
             await asyncio.to_thread(juego.atender, self.db, ev, self.llms)
         except juego.Aplazar as a:
-            self.db.x("UPDATE eventos SET estado = 'pendiente', wake_at = ?, payload_json = ?, intentos = intentos - 1"
-                      " WHERE id = ?", a.hasta, json.dumps(a.payload, ensure_ascii=False), ev["id"])
-            log.info("evento %s (%s) aplazado por las horas de silencio", ev["id"], ev["tipo"])
+            self.db.x("UPDATE eventos SET intentos = intentos - 1 WHERE id = ?", ev["id"])
+            self._aplazar(ev, a)
         except NoDisponible as e:
             await self._sin_pc(ev, e)
         except Exception as e:  # noqa: BLE001 — un fallo de una partida no para la cola
@@ -177,6 +200,11 @@ class Motor:
         finally:
             self.en_curso = None
             self.bus.publicar(pid)
+
+    def _aplazar(self, ev, a: juego.Aplazar):
+        self.db.x("UPDATE eventos SET estado = 'pendiente', wake_at = ?, payload_json = ? WHERE id = ?",
+                  a.hasta, json.dumps(a.payload, ensure_ascii=False), ev["id"])
+        log.info("evento %s (%s) aplazado por las horas de silencio", ev["id"], ev["tipo"])
 
     async def _soltar_si_nada(self):
         """Tras un evento: si no queda nada que generar en un rato (el personaje se ha ido), el PC suelta el modelo

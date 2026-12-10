@@ -47,6 +47,8 @@ RECONEXION = 10 * 60       # tras cortarse la señal, cuándo se intenta volver 
 SESION_CERRAR = (7, 15 * 60)    # turnos en el comunicador, o segundos reales desde que volvió
 SESION_FORZAR = (9, 22 * 60)
 ESPERA = 4 * 60            # si nadie le contesta en tanto (segundos reales tras su último mensaje), se va
+# Lo que tarda en leer un mensaje del jugador estando en el comunicador: base + caracteres por segundo, con tope
+LECTURA_BASE, LECTURA_CPS, LECTURA_MAX = 1.5, 30, 8
 # Abandono: cada vuelta sin nada nuevo del jugador cuenta. Las ausencias se alargan (minutos del mundo, como poco)
 # y a la vuelta número ABANDONO_FINAL el Director decide cómo acaba la historia sin él (director.final_abandono).
 AUSENCIA_SIN_RESPUESTA = (180, 480)
@@ -412,6 +414,26 @@ def vuelta_guiada(llm: Callable, partida: dict, payload: dict, minutos) -> dict 
 
 # --- eventos -------------------------------------------------------------------------------------------------------
 
+def silencio(db: DB, evento, brief: dict | None = None, e: dict | None = None, ahora: float | None = None,
+             rng: random.Random | None = None) -> Aplazar | None:
+    """Horas de silencio: nada que le escriba al jugador por iniciativa del personaje, salvo que esté despierto.
+    Devuelve el aplazamiento si el evento no toca ahora (el motor lo mira también sin PC, antes del respaldo)."""
+    ahora = ahora or time.time()
+    rng = rng or random.Random()
+    pid, tipo = evento["partida_id"], evento["tipo"]
+    if brief is None or e is None:
+        p = db.partida(pid)
+        if p is None or p["estado"] != "activa":
+            return None
+        brief, e = p["brief"], p["estado_mundo"] or {}
+    habla = tipo in ("despertar", "final") or (tipo == "suceso" and e.get("en_comunicador"))
+    if habla and en_silencio(brief, ahora) and not jugador_activo(db, pid, ahora):
+        payload = json.loads(evento["payload_json"] or "{}")
+        fin = fin_silencio(brief, ahora) + rng.uniform(0, 20 * 60)
+        return Aplazar(fin, dict(payload, noche=True) if tipo == "despertar" else payload)
+    return None
+
+
 def atender(db: DB, evento, llms: dict[str, Callable], ahora: float | None = None, rng: random.Random | None = None):
     """Ejecuta un evento. llms: {"rapida": ..., "fondo": ...}. Puede lanzar NoDisponible (se reintenta) o Aplazar."""
     ahora = ahora or time.time()
@@ -436,11 +458,9 @@ def atender(db: DB, evento, llms: dict[str, Callable], ahora: float | None = Non
     tx = prompts.textos(partida["idioma"])
     e = partida["estado"]
 
-    # Horas de silencio: nada que le escriba al jugador por iniciativa del personaje, salvo que esté despierto
-    habla = tipo in ("despertar", "final") or (tipo == "suceso" and e.get("en_comunicador"))
-    if habla and en_silencio(partida["brief"], ahora) and not jugador_activo(db, pid, ahora):
-        fin = fin_silencio(partida["brief"], ahora) + rng.uniform(0, 20 * 60)
-        raise Aplazar(fin, dict(payload, noche=True) if tipo == "despertar" else payload)
+    a = silencio(db, evento, partida["brief"], e, ahora, rng)
+    if a:
+        raise a
 
     if tipo == "respuesta":
         filas = db.no_leidos(pid)
@@ -484,6 +504,14 @@ def atender(db: DB, evento, llms: dict[str, Callable], ahora: float | None = Non
             minutos = payload.get("en_minutos", "?")
         if payload.get("reconexion"):
             suceso = prompts.t(tx["vuelta_senal"], minutos=minutos, pendientes=pend)
+        elif payload.get("tras_respaldo"):
+            # Dejó su mensaje de respaldo sin PC y se fue: ahora vuelve de verdad y sabe qué pasó entretanto
+            previo = e.pop("por_resolver", None) or {}
+            d = vuelta_guiada(llms["fondo"], partida, previo, minutos) if previo else None
+            suceso = prompts.t(tx["vuelta"], minutos=minutos, motivo=previo.get("motivo", ""),
+                               pendientes=guia.texto_vuelta(d, pend, partida["idioma"]) if d else pend)
+            if previo.get("noche"):
+                suceso = tx["vuelta_noche"] + "\n" + suceso
         else:
             d = vuelta_guiada(llms["fondo"], partida, payload, minutos)
             suceso = prompts.t(tx["vuelta"], minutos=minutos, motivo=payload.get("motivo", ""),
@@ -678,9 +706,17 @@ def respaldo(db: DB, evento, ahora: float | None = None) -> str:
         e.setdefault("notas_turno", []).append(nota)
         if not payload.get("reconexion"):
             e["por_resolver"] = payload  # el Director contará qué pasó en cuanto haya PC
-        _volver(e, ahora)
+        # Sin PC no puede contestar: deja el mensaje y se va otra vez (no se queda «en el comunicador» sin nadie
+        # que escriba por él). Vuelve en cuanto haya PC, sin otro mensaje inventado.
+        e["en_comunicador"], e["minutos_en_comunicador"], e["dispositivo_encendido"] = False, 0, True
+        e.pop("sin_senal", None)
+        cancelar_espera(db, pid)
         db.marcar_recibidos(pid, ahora)
         guardar(db, partida)
+        otro = db.uno("SELECT 1 FROM eventos WHERE partida_id = ? AND tipo = 'despertar' AND id != ? AND estado IN "
+                      "('pendiente', 'haciendo', 'pausado')", pid, evento["id"])  # este mismo aún no está «hecho»
+        if not otro:
+            db.nuevo_evento(pid, "despertar", ahora + 60, {"tras_respaldo": True, "salio_at": ahora})
         return "mensaje de respaldo"
 
     if not e.get("en_comunicador"):
@@ -702,6 +738,9 @@ def respaldo(db: DB, evento, ahora: float | None = None) -> str:
 
 def al_volver_el_pc(db: DB, ahora: float) -> int:
     """El PC vuelve a estar disponible: se contesta lo que quedó sin leer en el comunicador. Devuelve cuántas."""
+    # Lo que esperaba al PC (volver tras un corte o tras el mensaje de respaldo, crear una historia…) va ya
+    db.x("UPDATE eventos SET wake_at = ? WHERE estado = 'pendiente' AND fallo_desde IS NOT NULL AND wake_at > ?",
+         ahora, ahora)
     for f in db.q("SELECT DISTINCT partida_id FROM mensajes WHERE autor = 'personaje' AND texto_es IS NULL"):
         pedir_traduccion(db, f["partida_id"], ahora)
     n = 0
@@ -722,9 +761,20 @@ def mensaje_jugador(db: DB, pid: int, texto: str, ahora: float | None = None) ->
     e = p["estado_mundo"] or {}
     activa = p["estado"] == "activa"
     llega = llega_ahora(e, mecanica(p["biblia"])) if activa else False
-    ids = [db.mensaje(pid, "jugador", trozo, enviado_at=ahora + i * 0.001,
-                      recibido_at=ahora if llega else None, perdido=llega is None)
-           for i, trozo in enumerate(partir(texto, limite_caracteres(p["biblia"])))]
+    # En el comunicador lo ve al llegar: «leído» tras lo que tarda en leerlo (antes de ponerse a escribir), aunque
+    # luego conteste a varios juntos. Fuera, lo leerá al volver.
+    mirando = activa and llega and e.get("en_comunicador")
+    ids, leido = [], ahora
+    for i, trozo in enumerate(partir(texto, limite_caracteres(p["biblia"]))):
+        leido = leido + tiempo_lectura(trozo) if mirando else None
+        ids.append(db.mensaje(pid, "jugador", trozo, enviado_at=ahora + i * 0.001,
+                              recibido_at=ahora if llega else None, perdido=llega is None, leido_at=leido))
     if activa and e.get("en_comunicador") and not db.pendiente(pid, "respuesta"):
-        db.nuevo_evento(pid, "respuesta", ahora + 2)  # 2 s: si manda varios seguidos, los lee juntos
+        # 2 s: si manda varios seguidos, los lee juntos. (La página no enseña «escribiendo…» hasta que lo ha leído.)
+        db.nuevo_evento(pid, "respuesta", ahora + 2)
     return ids
+
+
+def tiempo_lectura(texto: str) -> float:
+    """Segundos que tarda en leer un mensaje (para la marca de leído)."""
+    return min(LECTURA_MAX, LECTURA_BASE + len(texto) / LECTURA_CPS)
