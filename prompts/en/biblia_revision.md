@@ -7,7 +7,7 @@ Check the bible above. Only fail a point for a real problem that would break the
 - no_en_dos_dias: it's impossible to solve in one or two days without real effort.
 - canal_limitado: the communicator has limitations that create gameplay.
 - creible: everything is believable under the world's rules and realism level.
-- coherente: the parts fit each other (character, places, channel, opening situation, numbers).
+- coherente: the parts fit each other (character, places, channel, opening situation, numbers). The channel also fits how the game works: live chat while the character is at it, no contact windows or delivery delays, and a length cap only if limite_caracteres says it.
 - personaje_vivo: the character has a distinct voice and is not a stock type.
 - respeta_brief: it respects the player's brief (an empty brief always passes).
 
