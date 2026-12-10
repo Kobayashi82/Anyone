@@ -71,6 +71,46 @@ def test_crear_historia(entorno):
     assert partida["estado"]["hora_mundo"] == "00:30" and partida["estado"]["dia_partida"] == 2
 
 
+@pytest.mark.parametrize("que", ["abandonar", "borrar"])
+def test_abandonada_mientras_se_crea(entorno, monkeypatch, que):
+    # Crear la historia tarda minutos: si entretanto la abandona o la borra, no resucita ni escribe nada
+    db, llm, llms = entorno
+    u = db.usuario("koba")
+    pid = db.nueva_partida(u["id"], {"texto": "", "tono": "balanced", "puede_morir": True,
+                                     "duracion_min_dias": 5, "duracion_max_dias": 10})
+    generar = juego.biblia.generar
+
+    def generar_y_mientras(*a, **k):
+        r = generar(*a, **k)
+        juego.terminar(db, pid, T0) if que == "abandonar" else db.borrar_partida(pid)
+        return r
+    monkeypatch.setattr(juego.biblia, "generar", generar_y_mientras)
+    juego.atender(db, _siguiente(db, T0), llms, ahora=T0, rng=random.Random(1))
+    p = db.partida(pid)
+    assert (p["estado"] == "terminada") if que == "abandonar" else p is None
+    assert not db.q("SELECT 1 FROM mensajes WHERE partida_id = ?", pid)
+    assert not db.q("SELECT 1 FROM eventos WHERE partida_id = ? AND estado = 'pendiente'", pid)
+
+
+def test_abandonar_corta_la_creacion(entorno):
+    # Se corta en la siguiente llamada al modelo: no se sigue gastando el PC en una partida abandonada
+    db, llm, llms = entorno
+    u = db.usuario("koba")
+    pid = db.nueva_partida(u["id"], {"texto": "", "tono": "balanced", "puede_morir": True,
+                                     "duracion_min_dias": 5, "duracion_max_dias": 10})
+    original = Falso.__call__
+
+    def y_abandona(self, *a, **k):
+        r = original(self, *a, **k)
+        if len(self.llamadas) == 2:
+            juego.terminar(db, pid, T0)
+        return r
+    llm.__class__ = type("FalsoQueAbandona", (Falso,), {"__call__": y_abandona})
+    juego.atender(db, _siguiente(db, T0), llms, ahora=T0, rng=random.Random(1))
+    assert len(llm.llamadas) == 2  # la tercera ya no se hace
+    assert db.partida(pid)["estado"] == "terminada"
+
+
 def test_contesta_con_retrasos(entorno):
     db, llm, llms = entorno
     pid = _crear(db, llms)

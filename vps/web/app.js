@@ -186,7 +186,10 @@ function mostrar(vista) {
   $('#menu').hidden = vista !== 'chat' || !!COMPARTIDA
   clearTimeout(temporizador)
   if (vista !== 'chat') cerrarCanal()
+  if (vista !== vistaAntes) document.querySelectorAll('.hoja').forEach((h) => { h.hidden = true })  // otra página: sin hojas
+  vistaAntes = vista
 }
+let vistaAntes = null
 
 function estadoPartida(p) {
   if (p.estado === 'creando') return ['Creando la historia…', 'escribe']
@@ -427,7 +430,7 @@ function pintarChat(id, p) {
 }
 
 $('#ver-historia').onclick = () => { location.hash = `#/p/${partidaAbierta}/historia` }
-$('#menu-historia').onclick = () => { $('#hoja').hidden = true; location.hash = `#/p/${partidaAbierta}/historia` }
+$('#menu-historia').onclick = () => irDesdeHoja('#hoja', `#/p/${partidaAbierta}/historia`)
 $('#continuar').onclick = async () => {
   const h = partida?.historia
   if (h?.siguiente) { location.hash = '#/p/' + h.siguiente; return }
@@ -963,14 +966,14 @@ function abrirUsuario(u) {
   $('#usuario-acceso').textContent = t(u.bloqueado ? 'Devolver el acceso' : 'Quitar el acceso')
   $('#usuario-acceso').classList.toggle('peligro', !u.bloqueado)
   mostrarError('#error-usuario', null)
-  $('#hoja-usuario').hidden = false
+  abrirHoja('#hoja-usuario')
 }
 
 async function accionUsuario(ruta, opciones, cerrar = false) {
   try {
     await api(`usuarios/${usuarioAbierto.id}${ruta}`, opciones)
     mostrarError('#error-usuario', null)
-    if (cerrar) $('#hoja-usuario').hidden = true
+    if (cerrar) cerrarHoja('#hoja-usuario')
     await pintarAdmin()
     return true
   } catch (err) {
@@ -1020,14 +1023,14 @@ $('#invitar').onclick = async () => {
 $('#abrir-nombre').onclick = () => {
   $('#form-nombre').nombre.value = yo?.nombre || ''
   mostrarError('#error-nombre', null)
-  $('#hoja-nombre').hidden = false
+  abrirHoja('#hoja-nombre')
   $('#form-nombre').nombre.focus()
 }
 $('#abrir-clave').onclick = () => {
   $('#form-clave').reset()
   $('#campo-actual').hidden = !yo?.tiene_clave
   mostrarError('#error-clave', null)
-  $('#hoja-clave').hidden = false
+  abrirHoja('#hoja-clave')
   const f = $('#form-clave')
   ;(yo?.tiene_clave ? f.actual : f.nueva).focus()
 }
@@ -1037,7 +1040,7 @@ $('#form-nombre').onsubmit = async (e) => {
   const f = e.target
   try {
     await api('yo/nombre', { method: 'POST', body: { nombre: f.nombre.value.trim() } })
-    $('#hoja-nombre').hidden = true
+    cerrarHoja('#hoja-nombre')
     vistaCuenta()
   } catch (err) {
     mostrarError('#error-nombre', err)
@@ -1050,7 +1053,7 @@ $('#form-clave').onsubmit = async (e) => {
   try {
     await api('yo/clave', { method: 'POST', body: { actual: f.actual.value, nueva: f.nueva.value } })
     f.reset()
-    $('#hoja-clave').hidden = true
+    cerrarHoja('#hoja-clave')
     alert(t('Guardada.'))
     vistaCuenta()
   } catch (err) {
@@ -1061,7 +1064,7 @@ $('#form-clave').onsubmit = async (e) => {
 // Las hojas se cierran con su botón «Cancelar/Cerrar» o tocando fuera
 for (const id of ['#hoja-nombre', '#hoja-clave', '#hoja-usuario']) {
   const h = $(id)
-  h.onclick = (e) => { if (e.target === h || e.target.closest('[data-cerrar]')) h.hidden = true }
+  h.onclick = (e) => { if (e.target === h || e.target.closest('[data-cerrar]')) cerrarHoja(id) }
 }
 
 $('#salir').onclick = async () => {
@@ -1076,16 +1079,46 @@ $('#cuenta').onclick = () => { location.hash = '#/ajustes' }
 
 // --- menú y navegación -------------------------------------------------------------------------------------------
 
-$('#menu').onclick = () => { $('#hoja').hidden = false }
-$('#cerrar-hoja').onclick = () => { $('#hoja').hidden = true }
-$('#hoja').onclick = (e) => { if (e.target.id === 'hoja') $('#hoja').hidden = true }
+// Hojas (el menú ⋯, compartir, cambiar usuario o contraseña, una persona): abrir una apunta una entrada en el
+// historial, así el botón Atrás (del móvil o del navegador) cierra la hoja en vez de cambiar de página.
+function abrirHoja(id) {
+  const h = $(id)
+  if (!h.hidden) return
+  h.hidden = false
+  history.pushState({ hoja: id }, '')
+}
+function cerrarHoja(id) {
+  const h = $(id)
+  if (h.hidden) return
+  h.hidden = true
+  if (history.state?.hoja === id) history.back()  // quita su entrada (el popstate ya no encuentra nada abierto)
+}
+// De una hoja a otra (⋯ → Compartir) sin tocar el historial: Atrás cierra la segunda
+function cambiarHoja(de, a) {
+  $(de).hidden = true
+  $(a).hidden = false
+  history.replaceState({ hoja: a }, '')
+}
+// A otra página desde una hoja: su entrada se sustituye (Atrás vuelve a donde estaba, sin la hoja)
+function irDesdeHoja(id, hash) {
+  $(id).hidden = true
+  if (history.state?.hoja === id) location.replace(hash)
+  else location.hash = hash
+}
+addEventListener('popstate', () => {
+  document.querySelectorAll('.hoja').forEach((h) => { if (!h.hidden && history.state?.hoja !== '#' + h.id) h.hidden = true })
+})
+
+$('#menu').onclick = () => abrirHoja('#hoja')
+$('#cerrar-hoja').onclick = () => cerrarHoja('#hoja')
+$('#hoja').onclick = (e) => { if (e.target.id === 'hoja') cerrarHoja('#hoja') }
 $('#abandonar').onclick = async () => {
-  $('#hoja').hidden = true
+  cerrarHoja('#hoja')
   if (!partidaAbierta || !confirm(t('¿Abandonar esta partida? No se puede deshacer.'))) return
   await api(`partidas/${partidaAbierta}/terminar`, { method: 'POST' })
 }
 $('#borrar').onclick = async () => {
-  $('#hoja').hidden = true
+  cerrarHoja('#hoja')
   if (!partidaAbierta || !confirm(t('¿Borrar esta partida? Desaparece del todo (también su enlace compartido). No se puede deshacer.'))) return
   const id = partidaAbierta
   cerrarCanal()
@@ -1101,17 +1134,17 @@ $('#borrar').onclick = async () => {
 // Compartir: un enlace de solo lectura (…/c/<clave>) que no pide entrar con la cuenta
 const enlaceDe = (clave) => new URL('c/' + clave, location.href.split('#')[0]).href
 $('#compartir').onclick = async () => {
-  $('#hoja').hidden = true
-  if (!partidaAbierta) return
+  if (!partidaAbierta) return cerrarHoja('#hoja')
   try {
     const { clave } = await api(`partidas/${partidaAbierta}/compartir`, { method: 'POST' })
     if (partida) partida.compartir = clave
     $('#compartir').textContent = t('Enlace para compartir')
     $('#enlace-compartir').value = enlaceDe(clave)
     $('#copiar-enlace').textContent = t('Copiar el enlace')
-    $('#hoja-compartir').hidden = false
+    cambiarHoja('#hoja', '#hoja-compartir')
     $('#enlace-compartir').select()
   } catch (err) {
+    cerrarHoja('#hoja')
     alert(t('Error') + ': ' + err.message)
   }
 }
@@ -1126,13 +1159,13 @@ $('#dejar-compartir').onclick = async () => {
     await api(`partidas/${partidaAbierta}/compartir`, { method: 'DELETE' })
     if (partida) partida.compartir = null
     $('#compartir').textContent = t('Compartir')
-    $('#hoja-compartir').hidden = true
+    cerrarHoja('#hoja-compartir')
   } catch (err) {
     alert(t('Error') + ': ' + err.message)
   }
 }
-$('#cerrar-compartir').onclick = () => { $('#hoja-compartir').hidden = true }
-$('#hoja-compartir').onclick = (e) => { if (e.target.id === 'hoja-compartir') $('#hoja-compartir').hidden = true }
+$('#cerrar-compartir').onclick = () => cerrarHoja('#hoja-compartir')
+$('#hoja-compartir').onclick = (e) => { if (e.target.id === 'hoja-compartir') cerrarHoja('#hoja-compartir') }
 
 $('#atras').onclick = () => {
   location.hash = vistaActual === 'historia' ? '#/p/' + $('#vista-historia').dataset.id : '#/'

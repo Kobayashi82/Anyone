@@ -612,8 +612,31 @@ def responder_pendientes(db: DB, pid: int, ahora: float):
         db.nuevo_evento(pid, "respuesta", ahora)
 
 
+class Cancelada(Exception):
+    """La partida se abandonó o se borró mientras se creaba: no se sigue gastando el PC en ella."""
+
+
 def crear_historia(db: DB, pid: int, llm: Callable, ahora: float, rng: random.Random,
                    traductor: Callable | None = None):
+    """Crear la historia son muchas llamadas al modelo seguidas (biblia, revisión, guía, primer mensaje): antes de
+    cada una se mira si la partida sigue «creando». Si no, se corta ahí (la llamada en curso no se puede parar)."""
+    def cortable(f):
+        if f is None:
+            return None
+
+        def g(*a, **k):
+            if (db.partida(pid) or {}).get("estado") != "creando":
+                raise Cancelada
+            return f(*a, **k)
+        return g
+    try:
+        _crear_historia(db, pid, cortable(llm), ahora, rng, cortable(traductor))
+    except Cancelada:
+        log.info("partida %s abandonada o borrada mientras se creaba: no sigo", pid)
+
+
+def _crear_historia(db: DB, pid: int, llm: Callable, ahora: float, rng: random.Random,
+                    traductor: Callable | None = None):
     p = db.partida(pid)
     if p is None or p["estado"] != "creando":
         return
@@ -623,6 +646,10 @@ def crear_historia(db: DB, pid: int, llm: Callable, ahora: float, rng: random.Ra
     brief = tablas.Brief(**{k: v for k, v in p["brief"].items() if k in tablas.Brief.__dataclass_fields__})
     anterior = continuacion(db, p["partida_anterior_id"], idioma) if p.get("partida_anterior_id") else None
     partida = biblia.generar(llm, semilla, brief, idioma, primer_mensaje=False, anterior=anterior)
+    # Generar tarda minutos: si entretanto la abandonó o la borró, lo hecho se tira (si no, resucitaría «activa»)
+    sigue = lambda: (db.partida(pid) or {}).get("estado") == "creando"  # noqa: E731
+    if not sigue():
+        return
     e = partida["estado"]
     e["desfase_seg"] = desfase_inicial(e["hora_mundo"], ahora)
     e["inicio_mundo_seg"] = ahora + e["desfase_seg"]
@@ -639,7 +666,12 @@ def crear_historia(db: DB, pid: int, llm: Callable, ahora: float, rng: random.Ra
     prep = guia.preparar(llm, partida, idioma)  # gancho, preguntas obvias, primera decisión
     if prep:
         suceso += "\n" + prompts.t(tx["primer_gancho"], gancho=prep["gancho"])
+    if not sigue():
+        return
     turno_personaje(db, llm, partida, suceso, ahora, rng)
+    if not sigue():  # abandonada durante el primer turno: sus eventos fuera, y sigue terminada
+        db.x("UPDATE eventos SET estado = 'cancelado' WHERE partida_id = ? AND estado = 'pendiente'", pid)
+        return
     guardar(db, partida)
     db.guardar_partida(pid, estado="activa")  # activa cuando ya tiene su primer mensaje
 
