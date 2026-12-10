@@ -99,12 +99,20 @@ def jugar(llm, db: DB, sesiones: int, rng: random.Random, log) -> dict:
         e2 = db.partida(pid)["estado_mundo"] or {}
         log(f"     ({time.monotonic() - t0:.0f} s, {len(del_personaje)} msg"
             + (", se va" if e.get("en_comunicador") and not e2.get("en_comunicador") else "") + ")")
-        # el jugador a veces escribe mientras está fuera
+        # el jugador a veces escribe mientras está fuera; la mitad de esas veces, nada más irse (despedida: le
+        # contesta una vez antes de irse)
         if e.get("en_comunicador") and not e2.get("en_comunicador") and rng.random() < P_AUSENTE:
-            ahora += rng.uniform(60, 600)
-            txt = jugador(llm, db, pid, nombre, ausente=True)
+            enseguida = rng.random() < 0.5
+            ahora = max(ahora, ultimo_tras(db, pid)) + (rng.uniform(20, 90) if enseguida else rng.uniform(300, 900))
+            txt = jugador(llm, db, pid, nombre, ausente=not enseguida)
             juego.mensaje_jugador(db, pid, txt, ahora=ahora)
     return {"pid": pid, **stats}
+
+
+def ultimo_tras(db: DB, pid: int) -> float:
+    """Cuándo llega el último mensaje del personaje (el de irse)."""
+    return db.uno("SELECT MAX(enviado_at) AS t FROM mensajes WHERE partida_id = ? AND autor = 'personaje'",
+                  pid)["t"] or 0
 
 
 def transcripcion(db: DB, pid: int) -> str:

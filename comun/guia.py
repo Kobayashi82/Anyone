@@ -6,6 +6,8 @@ siguiente. Se guarda en memoria["guia"]:
 
 - tono, preguntas_obvias, ayuda_exterior: de la preparación, para toda la partida.
 - pasos, decision: los de la sesión en curso (los cambia cada resolución).
+- planteada: el personaje ya le ha puesto la decisión al jugador (desde entonces no se le enseñan las opciones
+  como algo que contar, sino como algo que cerrar).
 
 Las correcciones (datos que deshacen contradicciones de la biblia) pasan a los hechos: el personaje y el Director
 las ven como cualquier otro hecho.
@@ -105,6 +107,7 @@ def resolver(llm, partida: dict, eleccion: str, resultado: str, minutos, idioma:
     if not d:
         return None
     g["pasos"], g["decision"] = d["pasos"], d["decision"]
+    g["planteada"] = False
     return d
 
 
@@ -123,11 +126,14 @@ def para_sistema(g: dict, idioma: str = "en") -> str:
 def para_turno(g: dict, nivel: int, idioma: str = "en") -> str:
     """nivel: 0 normal, 1 toca cerrar la sesión, 2 se va ya (el esquema lo obliga)."""
     tx = prompts.textos(idioma)
+    # Ya planteada (lo dijo el personaje: decision_planteada), no se le invita a contarla otra vez: a cerrarla
+    decision = prompts.t(tx["guia_decision_dicha" if g.get("planteada") else "guia_decision"],
+                         decision=decision_txt(g["decision"], idioma))
     return prompts.t(
         tx["guia_turno"],
         preguntas="\n".join(f"- {q['pregunta']} → {q['respuesta']}" for q in g["preguntas_obvias"]) or "-",
         pasos="\n".join(f"{i}. {s}" for i, s in enumerate(g["pasos"], 1)),
-        decision=decision_txt(g["decision"], idioma),
+        decision=decision,
         obligado={0: "", 1: tx["sesion_cerrar"], 2: tx["sesion_forzar"]}[nivel])
 
 

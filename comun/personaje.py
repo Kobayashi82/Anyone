@@ -91,7 +91,8 @@ def turno(llm, partida: dict, suceso: str, idioma: str = "en", mecanica: str = "
     e = partida["estado"]
     limite = (partida["biblia"].get("canal") or {}).get("limite_caracteres") or 0
     esquema = esquemas.respuesta_personaje(list(e["recursos"]), e["inventario"], limite,
-                                           dispositivo=mecanica == "mensajes", irse=nivel >= 2)
+                                           dispositivo=mecanica == "mensajes", irse=nivel >= 2,
+                                           decision=bool(partida["memoria"].get("guia")))
     tx = prompts.textos(idioma)
     mensajes = mensajes_turno(partida, suceso, idioma, mecanica, nivel)
     anteriores = [m["texto"] for m in partida["conversacion"] if m["autor"] == "personaje"][-ANTERIORES:]
@@ -102,14 +103,26 @@ def turno(llm, partida: dict, suceso: str, idioma: str = "en", mecanica: str = "
         if not r.datos:
             break
         quitadas = sin_repetir(r.datos, anteriores)
-        if r.datos.get("mensajes") or intento:
+        if intento:
             break
-        # Todo lo que dijo ya lo había dicho: una vez más, avisándole
-        mensajes = mensajes[:-1] + [{"role": "user", "content": mensajes[-1]["content"] + "\n\n" + tx["repetido"]}]
+        if not r.datos.get("mensajes"):  # todo lo que dijo ya lo había dicho
+            aviso = tx["repetido"]
+        elif r.datos.get("siguiente_despertar") and pregunta_al_irse(r.datos):  # se va preguntando algo
+            aviso = tx["irse_pregunta"]
+        else:
+            break
+        # Una vez más, avisándole
+        mensajes = mensajes[:-1] + [{"role": "user", "content": mensajes[-1]["content"] + "\n\n" + aviso}]
     r.avisos = aplicar(partida, r.datos) if r.datos else ["respuesta vacía"]
     if r.datos and quitadas:
         r.avisos.append(f"{quitadas} frases repetidas quitadas")
     return r
+
+
+def pregunta_al_irse(datos: dict) -> bool:
+    """¿Su último mensaje acaba en pregunta? Al irse no puede: el jugador no puede contestarle hasta que vuelva."""
+    msgs = datos.get("mensajes") or []
+    return bool(msgs) and msgs[-1]["texto"].rstrip().rstrip("\"'”’)").endswith("?")
 
 
 def _frases(texto: str) -> list[str]:
@@ -206,6 +219,9 @@ def aplicar(partida: dict, r: dict) -> list[str]:
     for hecho in r.get("hechos_nuevos", []):
         if hecho not in m["hechos"]:
             m["hechos"].append(hecho)
+    g = m.get("guia")
+    if g and r.get("decision_planteada"):
+        g["planteada"] = True
     e["en_comunicador"] = r.get("siguiente_despertar") is None
     if not e["en_comunicador"]:
         e["minutos_en_comunicador"] = 0

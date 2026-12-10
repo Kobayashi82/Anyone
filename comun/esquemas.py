@@ -124,14 +124,16 @@ MENSAJES_MAX = 2  # por turno: normalmente uno (lo pide el prompt); el tope cort
 
 
 def respuesta_personaje(recursos: list[str], inventario: list[str], limite: int = 0,
-                        dispositivo: bool = False, irse: bool = False) -> dict:
+                        dispositivo: bool = False, irse: bool = False, decision: bool = False) -> dict:
     """El esquema de cada turno lleva los nombres exactos de los recursos y del inventario: así los cambios siempre
     se pueden aplicar (sin esto el modelo escribe «phone_battery» o «bateria» en vez de «phone battery»).
     dispositivo: al irse, dice si deja el dispositivo encendido y con cobertura (los mensajes le llegan, ✓✓).
-    irse: tiene que irse en este turno (siguiente_despertar obligatorio)."""
+    irse: tiene que irse en este turno (siguiente_despertar obligatorio).
+    decision: hay guía de sesión; dice si ya le ha puesto la decisión al jugador (decision_planteada)."""
     vuelta = {"en_minutos": entero(5, 1440), "motivo": texto(3, 480), "mensaje_respaldo": texto(3, 1200)}
     if dispositivo:
         vuelta["dispositivo_encendido"] = {"type": "boolean"}
+    extra = {"decision_planteada": {"type": "boolean"}} if decision else {}
     return obj({
         # Con límite del canal (SMS: 160), un margen: la gramática corta a media frase si se pasa justo del tope
         "mensajes": lista(obj({"texto": texto(1, int(limite * 1.5) if limite else 1800),
@@ -152,6 +154,7 @@ def respuesta_personaje(recursos: list[str], inventario: list[str], limite: int 
                        "recursos_nuevos", "inventario_mas", "inventario_menos")),
         "hechos_nuevos": lista(texto(5, 600), 0, 3),
         "siguiente_despertar": obj(vuelta) if irse else o_nulo(obj(vuelta)),
+        **extra,
     })
 
 

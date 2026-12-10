@@ -47,6 +47,7 @@ RECONEXION = 10 * 60       # tras cortarse la señal, cuándo se intenta volver 
 SESION_CERRAR = (7, 15 * 60)    # turnos en el comunicador, o segundos reales desde que volvió
 SESION_FORZAR = (9, 22 * 60)
 ESPERA = 4 * 60            # si nadie le contesta en tanto (segundos reales tras su último mensaje), se va
+DESPEDIDA = 2 * 60         # si le escriben hasta tanto después de su mensaje de irse, contesta una vez y se va
 LEIDO_AL_LLEGAR = 1.0      # con el comunicador abierto, segundos hasta que un mensaje del jugador sale leído
 # Abandono: cada vuelta sin nada nuevo del jugador cuenta. Las ausencias se alargan (minutos del mundo, como poco)
 # y a la vuelta número ABANDONO_FINAL el Director decide cómo acaba la historia sin él (director.final_abandono).
@@ -295,10 +296,11 @@ def cancelar_espera(db: DB, pid: int):
 
 
 def turno_personaje(db: DB, llm: Callable, partida: dict, suceso: str, ahora: float, rng: random.Random,
-                    final: bool = False, nivel: int | None = None) -> dict:
+                    final: bool = False, nivel: int | None = None, eleccion_previa: dict | None = None) -> dict:
     """Pide un turno, guarda los mensajes con su retraso, tira los dados, programa la vuelta si se va (o la espera,
     si se queda) y pide al Director que revise cuando toca. final: sus últimos mensajes (sin dados, sin vuelta, sin
-    Director). nivel: el de la sesión (None: según cuánto lleva en el comunicador)."""
+    Director). nivel: el de la sesión (None: según cuánto lleva en el comunicador). eleccion_previa: la que ya tenía
+    al irse (despedida): si no la cambia, se queda con sus dados."""
     idioma = partida["idioma"]
     tx = prompts.textos(idioma)
     e = partida["estado"]
@@ -357,7 +359,10 @@ def turno_personaje(db: DB, llm: Callable, partida: dict, suceso: str, ahora: fl
         if traducidos:
             payload["mensaje_respaldo_es"] = traducidos[-1]
         eleccion = r.datos.get("eleccion")
-        if eleccion:
+        e["se_fue_at"] = t  # cuándo llega su mensaje de irse (DESPEDIDA)
+        if eleccion_previa and (not eleccion or eleccion["que"] == eleccion_previa["que"]):
+            payload["eleccion"] = eleccion_previa
+        elif eleccion:
             riesgo = guia.riesgo_de(eleccion)
             payload["eleccion"] = {"que": eleccion["que"], "riesgo": riesgo, "resultado": dados.tirar(riesgo, rng)}
         minutos = despertar["en_minutos"]
@@ -398,6 +403,7 @@ def _volver(e: dict, ahora: float):
     e["en_comunicador"], e["en_comunicador_desde"], e["minutos_en_comunicador"] = True, ahora, 0
     e["turnos_sesion"] = 0
     e.pop("sin_senal", None)
+    e.pop("se_fue_at", None)
     e["dispositivo_encendido"] = True
 
 
@@ -461,7 +467,21 @@ def atender(db: DB, evento, llms: dict[str, Callable], ahora: float | None = Non
     if a:
         raise a
 
-    if tipo == "respuesta":
+    if tipo == "respuesta" and payload.get("despedida") and not e.get("en_comunicador"):
+        # Le escribieron justo cuando se iba: contesta una vez (puede cambiar de plan) y se va
+        filas = db.no_leidos(pid)
+        vuelta = db.pendiente(pid, "despertar")
+        if filas and vuelta and e.pop("se_fue_at", None) is not None:
+            previa = json.loads(vuelta["payload_json"] or "{}")
+            db.x("UPDATE eventos SET estado = 'cancelado' WHERE id = ?", vuelta["id"])
+            e["en_comunicador"] = True
+            suceso = prompts.t(tx["despedida"], mensajes=_texto_jugador(filas))
+            turno_personaje(db, llms["rapida"], partida, suceso, ahora, rng, nivel=2,
+                            eleccion_previa=previa.get("eleccion"))
+            e.pop("se_fue_at", None)  # una sola vez: lo siguiente lo lee al volver
+            db.marcar_leidos([f["id"] for f in filas], ahora)
+
+    elif tipo == "respuesta":
         filas = db.no_leidos(pid)
         if not filas or not e.get("en_comunicador"):
             return  # ya contestó, o se fue: lo leerá al volver
@@ -794,7 +814,10 @@ def mensaje_jugador(db: DB, pid: int, texto: str, ahora: float | None = None) ->
     llega = llega_ahora(e, mecanica(p["biblia"])) if activa else False
     # Como en WhatsApp: «leído» es «lo ha abierto», no «ha terminado de leerlo». En el comunicador lo tiene
     # abierto: leído al momento (LEIDO_AL_LLEGAR, para que se vea pasar de ✓✓ a azul). Fuera, al volver.
-    mirando = activa and llega and e.get("en_comunicador")
+    # Recién ido (su mensaje de irse llegó hace menos de DESPEDIDA): aún lo ve, y contesta una vez antes de irse
+    despedida = (activa and llega and not e.get("en_comunicador") and e.get("se_fue_at") is not None
+                 and ahora <= e["se_fue_at"] + DESPEDIDA)
+    mirando = activa and llega and (e.get("en_comunicador") or despedida)
     leido = ahora + LEIDO_AL_LLEGAR if mirando else None
     ids = [db.mensaje(pid, "jugador", trozo, enviado_at=ahora + i * 0.001, recibido_at=ahora if llega else None,
                       perdido=llega is None, leido_at=leido)
@@ -802,4 +825,6 @@ def mensaje_jugador(db: DB, pid: int, texto: str, ahora: float | None = None) ->
     if activa and e.get("en_comunicador") and not db.pendiente(pid, "respuesta"):
         # 2 s: si manda varios seguidos, los lee juntos. (La página no enseña «escribiendo…» hasta que lo ha leído.)
         db.nuevo_evento(pid, "respuesta", ahora + 2)
+    elif despedida and not db.pendiente(pid, "respuesta"):
+        db.nuevo_evento(pid, "respuesta", ahora + 2, {"despedida": True})
     return ids

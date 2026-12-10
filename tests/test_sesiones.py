@@ -195,3 +195,68 @@ def test_si_escribe_la_cuenta_vuelve_a_cero(entorno):
     juego.mensaje_jugador(db, pid, "sorry, here", ahora=ev["wake_at"] + 60)
     juego.atender(db, _siguiente(db, ev["wake_at"] + 62), llms, ahora=ev["wake_at"] + 62)
     assert db.partida(pid)["estado_mundo"]["vueltas_sin_respuesta"] == 0
+
+
+def test_al_irse_no_pregunta(entorno):
+    db, llm, llms = entorno
+    pid = _crear(db, llms)
+    pregunta = _se_va()
+    pregunta["mensajes"] = [{"texto": "what would you do first?", "retraso_seg": 0}]
+    llm.turnos += [pregunta, _se_va()]
+    juego.mensaje_jugador(db, pid, "free them first", ahora=T0 + 30)
+    juego.atender(db, _siguiente(db, T0 + 33), llms, ahora=T0 + 33)
+    assert "they can't answer until you're back" in llm.llamadas[-1].mensajes[1]["content"]
+    ultimo = db.q("SELECT texto FROM mensajes WHERE partida_id = ? AND autor = 'personaje' ORDER BY id", pid)[-1]
+    assert ultimo["texto"] == "going now"
+
+
+def test_decision_planteada_no_se_repite(entorno):
+    db, llm, llms = entorno
+    pid = _crear(db, llms)
+    llm.turnos.append({"mensajes": [{"texto": "transmitter or the crew. i lean crew.", "retraso_seg": 0}],
+                       "siguiente_despertar": None, "decision_planteada": True})
+    juego.mensaje_jugador(db, pid, "hi", ahora=T0 + 30)
+    juego.atender(db, _siguiente(db, T0 + 33), llms, ahora=T0 + 33)
+    assert db.partida(pid)["memoria"]["guia"]["planteada"] is True
+    juego.mensaje_jugador(db, pid, "crew first", ahora=T0 + 60)
+    juego.atender(db, _siguiente(db, T0 + 63), llms, ahora=T0 + 63)
+    texto_ = llm.llamadas[-1].mensajes[1]["content"]
+    assert "you already put it to them" in texto_ and "# The decision ahead" not in texto_
+
+
+def test_despedida_contesta_una_vez(entorno):
+    db, llm, llms = entorno
+    pid = _crear(db, llms)
+    llm.turnos.append(_se_va(60, {"que": "wade to the transmitter", "riesgo": "medio"}))
+    juego.mensaje_jugador(db, pid, "ok", ahora=T0 + 30)
+    juego.atender(db, _siguiente(db, T0 + 33), llms, ahora=T0 + 33, rng=random.Random(1))
+    antes = json.loads(db.pendiente(pid, "despertar")["payload_json"])
+    # Le escribe nada más irse: contesta y se va, con la misma elección y sus dados
+    juego.mensaje_jugador(db, pid, "wait, crew first?", ahora=T0 + 60)
+    ev = _siguiente(db, T0 + 62)
+    assert ev["tipo"] == "respuesta" and json.loads(ev["payload_json"])["despedida"]
+    llm.turnos.append(_se_va(60, {"que": "wade to the transmitter", "riesgo": "medio"}))
+    juego.atender(db, ev, llms, ahora=T0 + 62, rng=random.Random(99))
+    assert "before you went they wrote" in llm.llamadas[-1].mensajes[1]["content"]
+    despues = db.q("SELECT payload_json FROM eventos WHERE partida_id = ? AND tipo = 'despertar' "
+                   "AND estado = 'pendiente'", pid)
+    assert len(despues) == 1 and json.loads(despues[0]["payload_json"])["eleccion"] == antes["eleccion"]
+    assert not db.no_leidos(pid)
+    # Una sola vez: lo siguiente lo lee al volver
+    juego.mensaje_jugador(db, pid, "hello?", ahora=T0 + 70)
+    assert db.pendiente(pid, "respuesta") is None
+
+
+def test_despedida_pasado_el_plazo_no(entorno):
+    db, llm, llms = entorno
+    pid = _crear(db, llms)
+    llm.turnos.append(_se_va(60))
+    juego.mensaje_jugador(db, pid, "ok", ahora=T0 + 30)
+    juego.atender(db, _siguiente(db, T0 + 33), llms, ahora=T0 + 33)
+    juego.mensaje_jugador(db, pid, "late", ahora=T0 + 33 + juego.DESPEDIDA + 30)
+    assert db.pendiente(pid, "respuesta") is None
+
+
+def test_esquema_con_decision_planteada():
+    assert "decision_planteada" in esquemas.respuesta_personaje([], [], decision=True)["properties"]
+    assert "decision_planteada" not in esquemas.respuesta_personaje([], [])["properties"]
