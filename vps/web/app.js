@@ -69,6 +69,10 @@ const EN = {
   'Día': 'Day', 'salud': 'health', 'La premisa': 'The premise', 'Objetivo final': 'Final goal',
   'El personaje': 'The character', 'Rasgo': 'Trait', 'Defecto': 'Flaw', 'Los secretos': 'The secrets',
   'Nunca se llegó a concretar.': 'It was never decided.', 'lo descubrió': 'they found out', 'nunca lo supo': 'they never knew',
+  'Anyone está parado': 'Anyone is on hold',
+  'El proyecto queda en pausa hasta que haya un modelo de IA local que sepa llevar bien una historia y una conversación.': 'The project is paused until there is a local AI model that can carry a story and a conversation well.',
+  'Las partidas siguen aquí y se pueden leer, pero nadie va a contestar y no se crean historias nuevas.': 'The games are still here to read, but nobody will answer and no new stories are created.',
+  'Ver lo que hay': 'Look around anyway',
   'Reglas del mundo': 'World rules', 'Lugares': 'Places', 'El comunicador': 'The communicator', 'Tu papel': 'Your role',
   'Semillas': 'Seeds', 'dio fruto': 'paid off', 'no llegó a usarse': 'never used', 'Hilos sin cerrar': 'Loose threads',
   'Finales posibles': 'Possible endings', 'Lo que pasó': 'What happened', 'Los dados': 'The dice',
@@ -1205,6 +1209,9 @@ function ruta() {
 addEventListener('hashchange', ruta)
 
 aplicarTextos()
+// Proyecto aparcado: el mensaje sale cada vez que se entra (no en los enlaces compartidos, que son solo para leer)
+$('#parado').hidden = !!COMPARTIDA
+$('#parado-cerrar').onclick = () => { $('#parado').hidden = true }
 // El idioma se cambia en Ajustes; en un enlace compartido (sin cuenta ni Ajustes), con el botón de la cabecera
 $('#idioma').hidden = !COMPARTIDA
 if (!COMPARTIDA) {

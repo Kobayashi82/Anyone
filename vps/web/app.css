@@ -191,3 +191,14 @@ button:focus:not(:focus-visible) { outline: none; }
 .hoja-panel.form, .hoja-panel .form { margin-top: 0; gap: 12px; }
 .hoja-panel .acciones { flex-wrap: wrap; }
 .lista-simple .fila.sin-acceso .crece { color: var(--suave); text-decoration: line-through; }
+
+/* Proyecto aparcado: mensaje al entrar, por encima de todo */
+.parado { position: fixed; inset: 0; z-index: 100; display: flex; padding: 20px; overflow-y: auto;
+  background: rgba(16, 17, 19, .82); backdrop-filter: blur(8px); }
+.parado[hidden] { display: none; }
+.parado-panel { margin: auto; max-width: 420px; text-align: center; background: var(--panel);
+  border: 1px solid var(--linea); border-radius: var(--radio); padding: 28px 24px; }
+.parado-panel .logo { font-size: 26px; }
+.parado-panel h2 { margin: 10px 0 12px; }
+.parado-panel p { margin: 0 0 12px; }
+.parado-panel .boton { margin-top: 10px; }
