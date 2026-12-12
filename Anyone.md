@@ -2,6 +2,11 @@
 
 > Nombre provisional: **Anyone** (en código `anyone`, paquete `net.kobayashi82.anyone`). La interrogación solo en el logo ("Anyone?"), nunca en el nombre técnico.
 
+> **Aparcado el 12-dic-2026**, a la espera de un modelo local más capaz. En la última partida de prueba la historia no se sostenía y hablar con el personaje no enganchaba.
+>
+> - **Para retomarlo:** primero, media hora de chat con un personaje, sin historia ni Director. Si no engancha, no seguir. Si engancha, rediseñar con el mundo fijo (plano, qué pasó de verdad, cómo avanza el peligro, objetos) y el camino libre.
+> - **Fallos sin arreglar:** el sorteo puede imponerse al brief; el jugador no sabe qué papel le ha dado la biblia; `accion` y `eleccion` tiran dados distintos para lo mismo y pueden contradecirse (así se permitió una muerte el primer día); el personaje escribe desde sitios sin comunicador; el último mensaje puede no contar el final; se plantan muchas más semillas de las que se resuelven; al despedirse sale a la vez como ausente y escribiendo.
+
 ## Idea
 
 Un personaje te escribe por mensajes y tú le contestas, ayudándole a salir adelante. **No hay historia escrita**: la IA local inventa cada partida desde cero (personaje, situación, mundo, secretos) y la historia **evoluciona dinámicamente** según lo que pasa y lo que decidís entre los dos. Ninguna partida es igual. El jugador puede escribir texto libre, no solo elegir opciones.

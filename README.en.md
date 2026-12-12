@@ -7,7 +7,7 @@
 A local AI makes up every game from scratch: the character, the place, the danger and the secrets.<br>
 They write to you in real time, leave when they have things to do and come back when they can.
 
-In development
+On hold since December 2026, waiting for a more capable local model
 
 [Español](README.md) · **English**
 

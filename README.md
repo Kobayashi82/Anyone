@@ -7,7 +7,7 @@
 Una IA local inventa cada partida desde cero: el personaje, el lugar, el peligro y los secretos.<br>
 Te escribe en tiempo real, se va cuando tiene cosas que hacer y vuelve cuando puede.
 
-En desarrollo
+Aparcado desde diciembre de 2026, a la espera de un modelo local más capaz
 
 **Español** · [English](README.en.md)
 
