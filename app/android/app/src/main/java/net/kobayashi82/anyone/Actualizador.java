@@ -53,10 +53,17 @@ final class Actualizador {
         }
     }
 
-    /** version.json publicado: {version, code, size}. */
-    static JSONObject publicada(Context ctx) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(ctx.getString(R.string.servidor) + "app/version.json")
-                .openConnection();
+    /** Con la cookie de la WebView: Authelia está delante de todo Anyone y, sin su sesión, redirige a su página. */
+    static HttpURLConnection abrir(String url) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setInstanceFollowRedirects(false);
+        String cookie = android.webkit.CookieManager.getInstance().getCookie(url);
+        if (cookie != null) c.setRequestProperty("Cookie", cookie);
+        return c;
+    }
+
+    /** version.json publicado: {version, code, size}. */    static JSONObject publicada(Context ctx) throws Exception {
+        HttpURLConnection c = abrir(ctx.getString(R.string.servidor) + "app/version.json");
         try {
             c.setConnectTimeout(10000);
             c.setReadTimeout(15000);
@@ -89,8 +96,7 @@ final class Actualizador {
         Context app = ctx.getApplicationContext();
         PackageInstaller instalador = app.getPackageManager().getPackageInstaller();
         int sesion = -1;
-        HttpURLConnection c = (HttpURLConnection) new URL(app.getString(R.string.servidor) + "app/Anyone.apk")
-                .openConnection();
+        HttpURLConnection c = abrir(app.getString(R.string.servidor) + "app/Anyone.apk");
         try {
             c.setConnectTimeout(10000);
             c.setReadTimeout(60000);

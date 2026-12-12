@@ -4,7 +4,8 @@
   "webDir": "www",
   "server": {
     "url": "https://anyone.kobayashi82.net/",
-    "errorPath": "index.html"
+    "errorPath": "index.html",
+    "allowNavigation": ["auth.kobayashi82.net"]
   },
   "android": {
     "backgroundColor": "#16171a"

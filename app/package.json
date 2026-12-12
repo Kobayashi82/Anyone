@@ -1,6 +1,6 @@
 {
   "name": "anyone-app",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "Anyone? para Android: la web del VPS dentro de Capacitor, con avisos por FCM. Ver app/README.md",
   "scripts": {
