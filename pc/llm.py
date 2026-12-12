@@ -12,11 +12,13 @@ from __future__ import annotations
 
 import json
 import logging
+import subprocess
 import threading
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from pc.gpuswap_cliente import Denegado, turno
 
@@ -24,6 +26,41 @@ log = logging.getLogger("anyone.llm")
 
 URL = "http://127.0.0.1:8082/v1/chat/completions"
 MODELO = "strata-qwen4-35b-a3b-shared"
+# Si Llama-Swap está cerrado se arranca con su lanzador (como hacen Echo y Radio Slop).
+ARRANQUE = Path(r"E:\ProjectAI\LLM\Llama-Swap\Llama-Swap.vbs")
+
+_arrancando = threading.Lock()
+
+
+def _responde(url: str) -> bool:
+    base = url.split("/v1/")[0]
+    try:
+        with urllib.request.urlopen(base + "/v1/models", timeout=3):
+            return True
+    except (urllib.error.URLError, ConnectionError, TimeoutError, OSError):
+        return False
+
+
+def asegurar_servidor(url: str = URL, espera: float = 60) -> None:
+    """Llama-Swap responde, o se arranca (una sola vez aunque esperen varias llamadas). Si no hay lanzador o no
+    arranca a tiempo, no hace nada más: la llamada fallará como antes y el VPS decide."""
+    if _responde(url):
+        return
+    with _arrancando:
+        if _responde(url):
+            return
+        if not ARRANQUE.exists():
+            log.warning("Llama-Swap no responde y no está su lanzador (%s)", ARRANQUE)
+            return
+        log.info("Llama-Swap no responde: lo arranco (%s)", ARRANQUE)
+        subprocess.Popen(["wscript.exe", str(ARRANQUE)], cwd=str(ARRANQUE.parent))
+        fin = time.monotonic() + espera
+        while time.monotonic() < fin:
+            time.sleep(1)
+            if _responde(url):
+                log.info("Llama-Swap en marcha")
+                return
+        log.warning("Llama-Swap no arrancó en %.0f s", espera)
 
 
 def recurso(modelo: str) -> str:
@@ -127,6 +164,7 @@ class LLM:
         if temperatura is not None:
             cuerpo["temperature"] = temperatura
         esperas = []
+        asegurar_servidor(self.url)  # antes del turno: arrancar Llama-Swap no ocupa la GPU
         while True:
             try:
                 with turno(self.cliente, [recurso(self.modelo)], prioridad=self.prioridad, segundos=60 if pensar else 15,
