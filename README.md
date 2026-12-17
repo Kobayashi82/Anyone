@@ -11,6 +11,8 @@ Aparcado desde diciembre de 2026, a la espera de un modelo local más capaz
 
 **Español** · [English](README.en.md)
 
+![El chat de Anyone, con una conversación de ejemplo](docs/images/anyone.png)
+
 </div>
 
 Anyone es un juego narrativo por mensajes. Un personaje atrapado en algún sitio (una isla, una base polar, un barco

@@ -11,6 +11,8 @@ On hold since December 2026, waiting for a more capable local model
 
 [Español](README.md) · **English**
 
+![The Anyone chat, with a sample conversation (in Spanish)](docs/images/anyone.png)
+
 </div>
 
 Anyone is a narrative game played through messages. A character stranded somewhere (an island, a polar base, a
