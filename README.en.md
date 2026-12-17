@@ -11,7 +11,7 @@ On hold since December 2026, waiting for a more capable local model
 
 [Español](README.md) · **English**
 
-![The Anyone chat, with a sample conversation (in Spanish)](docs/images/anyone.png)
+![Someone alone on a road in the fog](docs/images/anyone.jpg)
 
 </div>
 

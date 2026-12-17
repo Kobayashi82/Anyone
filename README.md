@@ -11,7 +11,7 @@ Aparcado desde diciembre de 2026, a la espera de un modelo local más capaz
 
 **Español** · [English](README.en.md)
 
-![El chat de Anyone, con una conversación de ejemplo](docs/images/anyone.png)
+![Una persona sola en una carretera entre la niebla](docs/images/anyone.jpg)
 
 </div>
 
