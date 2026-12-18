@@ -27,7 +27,7 @@ log = logging.getLogger("anyone.llm")
 URL = "http://127.0.0.1:8082/v1/chat/completions"
 MODELO = "strata-qwen4-35b-a3b-shared"
 # Si Llama-Swap está cerrado se arranca con su lanzador (como hacen Echo y Radio Slop).
-ARRANQUE = Path(r"E:\ProjectAI\LLM\Llama-Swap\Llama-Swap.vbs")
+ARRANQUE = Path(__file__).resolve().parents[3] / "Motores/Llama-Swap/Llama-Swap.vbs"  # en la carpeta de K-Lab
 
 _arrancando = threading.Lock()
 

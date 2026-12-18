@@ -21,8 +21,9 @@ from pathlib import Path
 
 from pruebas.comun import DATOS, e, pagina
 
-SERVIDOR = r"E:\ProjectAI\LLM\Llama-CPP\llama-server.exe"
-MODELOS = Path(r"E:\ProjectAI\LLM\Models\Traductores")
+KLAB = Path(__file__).resolve().parents[3]
+SERVIDOR = str(KLAB / "Motores/Llama-CPP/llama-server.exe")
+MODELOS = KLAB / "Modelos/Texto/Traductores"
 PUERTO = 8099
 SALIDA = DATOS / "traduccion"
 

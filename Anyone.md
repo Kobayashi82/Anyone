@@ -574,7 +574,7 @@ Las reglas que aplica el código están en `comun/reglas.py`; el Director (`comu
 - La biblia que se enseña al final se queda en inglés: el usuario dijo el 9-dic que no hace falta traducirla.
 
 1. Partidas en español con un **traductor**, en vez de que Bonsai escriba en español (lo hace peor). La historia sigue entera en inglés por dentro (biblia, estado, contexto); solo se traduce lo que lee el jugador: los mensajes del personaje y, al final, la biblia. Los mensajes del jugador en español no se traducen, porque Bonsai los entiende.
-   - **Elegido (8-dic, prueba `pruebas/traduccion.py` con 63 mensajes reales): Hy-MT2 30B-A3B Q4_K_M en CPU**, en `E:\ProjectAI\LLM\Models\Traductores`.
+   - **Elegido (8-dic, prueba `pruebas/traduccion.py` con 63 mensajes reales): Hy-MT2 30B-A3B Q4_K_M en CPU**, en `E:\K-Lab\Modelos\Texto\Traductores`.
      - Es el más correcto con diferencia.
      - Usa unos 2 s por mensaje, 0 de VRAM y ~18 GB de RAM solo mientras está cargado. Carga en 2 s: se arranca bajo demanda y se descarga tras un rato sin uso.
      - Como no usa la GPU, no pasa por GPU Swap y puede traducir mientras Bonsai genera.

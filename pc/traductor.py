@@ -20,8 +20,9 @@ import time
 import urllib.request
 from pathlib import Path
 
-SERVIDOR = Path(r"E:\ProjectAI\LLM\Llama-CPP\llama-server.exe")
-MODELO = Path(r"E:\ProjectAI\LLM\Models\Traductores\Hy-MT2-30B-A3B-Q4_K_M.gguf")
+KLAB = Path(__file__).resolve().parents[3]  # Anyone está en Texto\Anyone
+SERVIDOR = KLAB / "Motores/Llama-CPP/llama-server.exe"
+MODELO = KLAB / "Modelos/Texto/Traductores/Hy-MT2-30B-A3B-Q4_K_M.gguf"
 PUERTO = 8098
 APAGAR_S = 10 * 60
 CONTEXTO = 6  # líneas de la conversación en el fondo
